@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- TV de vidro -->
+    <path android:fillColor="#33FFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.5"
+        android:pathData="M34,38h40a5,5 0,0 1,5 5v22a5,5 0,0 1,-5 5h-40a5,5 0,0 1,-5 -5v-22a5,5 0,0 1,5 -5z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.5"
+        android:strokeLineCap="round" android:pathData="M45,76h18" />
+    <!-- seta de instalar -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="3"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M54,44v15M48,53l6,6l6,-6" />
+</vector>
