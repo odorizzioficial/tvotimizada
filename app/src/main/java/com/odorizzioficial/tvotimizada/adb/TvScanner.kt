@@ -178,7 +178,7 @@ object TvScanner {
 
         val resolver = launch {
             for ((info, kind) in queue) {
-                val resolved = withTimeoutOrNull(2_000) {
+                val resolved = withTimeoutOrNull(1_500) {
                     suspendCancellableCoroutine<NsdServiceInfo?> { cont ->
                         runCatching {
                             nsd.resolveService(info, object : NsdManager.ResolveListener {
@@ -203,6 +203,8 @@ object TvScanner {
         delay(millis)
         listeners.forEach { runCatching { nsd.stopServiceDiscovery(it) } }
         queue.close()
+        // Termina de resolver o que ja foi achado (e de onde vem o nome da TV), sem travar a busca.
+        withTimeoutOrNull(3_000) { resolver.join() }
         resolver.cancel()
         runCatching { lock?.release() }
     }

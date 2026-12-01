@@ -217,4 +217,7 @@
     <string name="err_pair_fields">Preencha o IP da TV, o código de 6 dígitos e a porta de pareamento.</string>
     <string name="err_need_connect_port">Pareado! Agora digite a porta de conexão (\"Endereço IP e porta\" na tela da Depuração sem fio da TV).</string>
     <string name="log_paired">Pareado com a TV (Depuração sem fio)</string>
+    <string name="open_backup_folder">Abrir pasta do backup</string>
+    <string name="clear_field">Limpar</string>
+    <string name="no_folder_app">Não deu para abrir a pasta. Abra o app Arquivos e entre em %1$s.</string>
 </resources>

@@ -158,12 +158,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(scanning = true, scanDone = false, found = emptyList()) }
             val port = _state.value.port.toIntOrNull() ?: TvClient.DEFAULT_PORT
             val found = runCatching {
-                TvScanner.scan(context, port) { tv ->
+                TvScanner.scan(context, port) { raw ->
+                    val tv = withKnownName(raw)
                     _state.update { s ->
                         s.copy(found = (s.found.filter { it.host != tv.host } + tv).sortedBy { lastOctet(it.host) })
                     }
                 }
-            }.getOrDefault(emptyList())
+            }.getOrDefault(emptyList()).map { withKnownName(it) }
             _state.update { it.copy(scanning = false, scanDone = true, found = found) }
             val usable = found.filter { !it.wirelessOnly }
             if (usable.size == 1 && _state.value.connected == null) {
@@ -177,6 +178,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
     }
+
+    /** Se a rede nao anunciou o nome, usa o nome salvo da ultima conexao com essa TV. */
+    private fun withKnownName(tv: FoundTv): FoundTv =
+        if (TvInfo.isRealName(tv.name)) tv.also { prefs.setTvName(it.host, it.name!!) }
+        else tv.copy(name = prefs.tvName(tv.host))
 
     fun connect(hostOverride: String? = null) {
         val host = (hostOverride ?: _state.value.host).trim()
@@ -210,6 +216,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun onConnected(c: TvClient) {
         client = c
         c.onReconnected = { log(str(R.string.log_reconnected)) }
+        // Nome da TV: o que ela mesma informou, senao o anunciado na rede (Chromecast) ou o da ultima vez.
+        if (!TvInfo.isRealName(c.info.name)) {
+            val known = _state.value.found.firstOrNull { it.host == c.info.host }?.name ?: prefs.tvName(c.info.host)
+            if (TvInfo.isRealName(known)) c.info = c.info.copy(name = known!!)
+        }
+        prefs.setTvName(c.info.host, c.info.title)
         prefs.lastHost = c.info.host
         if (c.info.wireless) prefs.setWirelessPort(c.info.host, c.info.port) else prefs.lastPort = c.info.port
         startKeepAlive(c)
@@ -392,6 +404,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearApk() = _state.update { it.copy(apk = null, install = Task.Idle) }
 
+    fun clearApkUrl() = _state.update { it.copy(apkUrl = "", install = if (it.install is Task.Running) it.install else Task.Idle) }
+
+    /** Abre a pasta do backup no app de arquivos do celular. False = nao deu. */
+    fun openBackupFolder(): Boolean {
+        val backup = _state.value.backup ?: return false
+        val path = _state.value.backupSavedTo ?: DownloadsBackup.folderFor(backup)
+        return DownloadsBackup.openFolder(context, path)
+    }
+
+    fun backupFolderPath(): String =
+        _state.value.backupSavedTo ?: _state.value.backup?.let { DownloadsBackup.folderFor(it) }.orEmpty()
+
     fun installOnTv() {
         val apk = _state.value.apk ?: return
         val c = client ?: run {
@@ -441,7 +465,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                     Verify.FIXED -> Task.Done(str(R.string.install_fixed, name))
                                     Verify.MISSING -> Task.Failed(str(R.string.install_not_found, name))
                                 },
-                                lastInstalled = if (pkg != null && check != Verify.MISSING) pkg to name else null
+                                lastInstalled = if (pkg != null && check != Verify.MISSING) pkg to name else null,
+                                // Instalou: limpa o link para o proximo app.
+                                apkUrl = if (check != Verify.MISSING) "" else it.apkUrl
                             )
                         }
                         refreshLaunchers()

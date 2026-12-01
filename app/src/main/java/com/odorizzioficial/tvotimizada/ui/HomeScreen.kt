@@ -464,6 +464,13 @@ private fun BackupCard(vm: MainViewModel, state: UiState) {
                     }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            var folderFailed by remember { mutableStateOf(false) }
+            GlassButton(
+                stringResource(R.string.open_backup_folder), { folderFailed = !vm.openBackupFolder() },
+                icon = Icons.Rounded.FolderOpen, height = 46.dp, modifier = Modifier.fillMaxWidth()
+            )
+            if (folderFailed) Notice(stringResource(R.string.no_folder_app, vm.backupFolderPath()), Amber)
         }
 
         val plan = state.plan
@@ -622,10 +629,22 @@ private fun InstallCard(vm: MainViewModel, state: UiState) {
                     onChange = vm::setApkUrl,
                     label = stringResource(R.string.paste_link),
                     keyboard = KeyboardType.Uri,
-                    modifier = Modifier.weight(1f)
+                    placeholderOnly = true,
+                    trailing = if (state.apkUrl.isEmpty()) null else {
+                        {
+                            Icon(
+                                Icons.Rounded.Close, stringResource(R.string.clear_field), tint = TextMid,
+                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { vm.clearApkUrl() }.padding(6.dp)
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f).height(56.dp)
                 )
                 Spacer(Modifier.width(10.dp))
-                GlassButton(stringResource(R.string.use), vm::useUrl, icon = Icons.Rounded.Link, enabled = state.apkUrl.isNotBlank())
+                GlassButton(
+                    stringResource(R.string.use), vm::useUrl, icon = Icons.Rounded.Link,
+                    enabled = state.apkUrl.isNotBlank(), height = 56.dp
+                )
             }
         } else {
             Row(
@@ -853,12 +872,17 @@ private fun GlassTextField(
     onChange: (String) -> Unit,
     label: String,
     keyboard: KeyboardType,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Texto de dica dentro do campo (sem rotulo em cima), para alinhar com um botao ao lado. */
+    placeholderOnly: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(label, maxLines = 1) },
+        label = if (placeholderOnly) null else ({ Text(label, maxLines = 1) }),
+        placeholder = if (placeholderOnly) ({ Text(label, maxLines = 1, color = TextMid) }) else null,
+        trailingIcon = trailing,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         shape = RoundedCornerShape(18.dp),

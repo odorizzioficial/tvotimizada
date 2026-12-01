@@ -218,4 +218,7 @@
     <string name="err_pair_fields">Fill in the TV IP, the 6-digit code and the pairing port.</string>
     <string name="err_need_connect_port">Paired! Now type the connection port (\"IP address and port\" on the TV\'s Wireless debugging screen).</string>
     <string name="log_paired">Paired with the TV (Wireless debugging)</string>
+    <string name="open_backup_folder">Open backup folder</string>
+    <string name="clear_field">Clear</string>
+    <string name="no_folder_app">Couldn\'t open the folder. Open the Files app and go to %1$s.</string>
 </resources>

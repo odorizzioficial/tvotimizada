@@ -23,6 +23,13 @@ class Prefs(context: Context) {
         sp.edit().putInt("wireless_$host", port).apply()
     }
 
+    /** Nome da TV visto da ultima vez (IP -> nome), para mostrar na busca. */
+    fun tvName(host: String): String? = sp.getString("name_$host", null)?.takeIf { it.isNotBlank() }
+
+    fun setTvName(host: String, name: String) {
+        sp.edit().putString("name_$host", name).apply()
+    }
+
     /** Pacotes que o app desativou, por TV (chave = IP). */
     fun disabledBy(host: String): Set<String> =
         sp.getStringSet("disabled_$host", emptySet()).orEmpty().toSet()

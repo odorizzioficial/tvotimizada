@@ -29,11 +29,13 @@ data class TvBackup(
     /** Copia completa das configuracoes: namespace -> (chave -> valor). */
     val settings: Map<String, Map<String, String>> = emptyMap(),
     /** Usuarios/perfis da TV (id -> nome). Vazio em backups antigos. */
-    val users: Map<Int, String> = emptyMap()
+    val users: Map<Int, String> = emptyMap(),
+    /** Nome da TV (ex.: "TV da Sala"). Vazio em backups antigos. */
+    val name: String = ""
 ) {
     val title: String
-        get() = listOf(brand.replaceFirstChar { it.uppercase() }, model).filter { it.isNotBlank() }.distinct()
-            .joinToString(" ").ifBlank { "Android TV" }
+        get() = name.takeIf { TvInfo.isRealName(it) } ?: listOf(brand.replaceFirstChar { it.uppercase() }, model)
+            .filter { it.isNotBlank() }.distinct().joinToString(" ").ifBlank { "Android TV" }
 }
 
 /** Resultado do restaurar: o que a TV recusou e os apps presos como administrador. */
@@ -134,7 +136,8 @@ object TvBackups {
             disabled = Launchers.parsePackages(c.shell("pm list packages -d").output).sorted(),
             home = Launchers.parseComponents(homeOut).lastOrNull(),
             settings = settings,
-            users = users(c)
+            users = users(c),
+            name = c.info.title
         )
     }
 

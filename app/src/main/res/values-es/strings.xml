@@ -217,4 +217,7 @@
     <string name="err_pair_fields">Completa la IP de la TV, el código de 6 dígitos y el puerto de vinculación.</string>
     <string name="err_need_connect_port">¡Vinculado! Ahora escribe el puerto de conexión (\"Dirección IP y puerto\" en la pantalla de Depuración inalámbrica de la TV).</string>
     <string name="log_paired">Vinculado con la TV (Depuración inalámbrica)</string>
+    <string name="open_backup_folder">Abrir carpeta del backup</string>
+    <string name="clear_field">Borrar</string>
+    <string name="no_folder_app">No se pudo abrir la carpeta. Abre la app Archivos y entra en %1$s.</string>
 </resources>

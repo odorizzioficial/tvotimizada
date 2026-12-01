@@ -24,14 +24,26 @@ data class TvInfo(
     val androidVersion: String,
     val sdk: Int,
     /** Conectada pela "Depuracao sem fio" (TLS) em vez da porta 5555. */
-    val wireless: Boolean = false
+    val wireless: Boolean = false,
+    /** Nome que a pessoa deu para a TV (ex.: "TV da Sala"), se a TV informou. */
+    val name: String = ""
 ) {
-    val title: String
+    /** Marca e modelo (ex.: "TCL Smart TV Pro"). */
+    val brandModel: String
         get() = listOf(brand.replaceFirstChar { it.uppercase() }, model)
             .filter { it.isNotBlank() }
             .distinct()
             .joinToString(" ")
             .ifBlank { "Android TV" }
+
+    /** Nome para mostrar: o nome da TV, ou marca e modelo. */
+    val title: String
+        get() = name.takeIf { isRealName(it) } ?: brandModel
+
+    companion object {
+        fun isRealName(n: String?): Boolean =
+            !n.isNullOrBlank() && n.trim() != "null" && !n.contains("Exception") && n.length <= 60
+    }
 }
 
 /**
@@ -42,8 +54,12 @@ data class TvInfo(
 class TvClient private constructor(
     private val factory: () -> Dadb,
     initial: Dadb,
-    val info: TvInfo
+    info: TvInfo
 ) : AutoCloseable {
+
+    /** Pode ganhar o nome da TV achado na rede depois de conectar. */
+    @Volatile
+    var info: TvInfo = info
 
     @Volatile
     private var dadb: Dadb = initial
@@ -199,7 +215,8 @@ class TvClient private constructor(
             try {
                 val out = dadb.shell(
                     "getprop ro.product.brand; getprop ro.product.model; " +
-                        "getprop ro.build.version.release; getprop ro.build.version.sdk"
+                        "getprop ro.build.version.release; getprop ro.build.version.sdk; " +
+                        "settings get global device_name 2>/dev/null || echo"
                 ).output.lines().map { it.trim() }
                 val info = TvInfo(
                     host = host,
@@ -208,7 +225,8 @@ class TvClient private constructor(
                     model = out.getOrElse(1) { "" },
                     androidVersion = out.getOrElse(2) { "" },
                     sdk = out.getOrElse(3) { "" }.toIntOrNull() ?: 0,
-                    wireless = wireless
+                    wireless = wireless,
+                    name = out.getOrElse(4) { "" }.takeIf { TvInfo.isRealName(it) }.orEmpty()
                 )
                 return TvClient(factory, dadb, info)
             } catch (t: Throwable) {
