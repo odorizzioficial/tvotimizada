@@ -234,6 +234,8 @@ private fun LayoutCarousel(vm: MainViewModel, state: UiState, layouts: List<Layo
                 about = item.aboutFor(lang),
                 installedPkg = installedPkg,
                 inUse = installedPkg != null && installedPkg == state.currentHome,
+                fireTv = fireTv,
+                onOpen = { pkg -> vm.openApp(pkg) },
                 working = state.layoutBusy == item.id,
                 enabled = !state.busy && state.connected != null && !(fireTv && item.noFireTv),
                 task = if (state.layoutBusy == item.id || state.layoutTask !is Task.Running) state.layoutTask else Task.Idle,
@@ -337,6 +339,8 @@ private fun LayoutDetails(
     update: String?,
     onInstall: () -> Unit,
     onUse: (String) -> Unit,
+    fireTv: Boolean = false,
+    onOpen: (String) -> Unit = {},
     onFactory: () -> Unit
 ) {
     val color = parseColor(item.color) ?: Indigo
@@ -369,6 +373,15 @@ private fun LayoutDetails(
         }
         Spacer(Modifier.height(14.dp))
         when {
+            // Fire TV: so instala; a pessoa abre o layout pela lista de apps (ou por aqui).
+            fireTv && installedPkg != null -> GlassButton(
+                stringResource(R.string.fire_layout_open), { onOpen(installedPkg) }, icon = Icons.Rounded.Home,
+                style = ButtonStyle.Primary, enabled = enabled && !working, loading = working, modifier = Modifier.fillMaxWidth()
+            )
+            fireTv -> GlassButton(
+                stringResource(R.string.fire_layout_install), onInstall, icon = Icons.Rounded.Download,
+                style = ButtonStyle.Primary, enabled = enabled && !working, loading = working, modifier = Modifier.fillMaxWidth()
+            )
             inUse -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.CheckCircle, null, tint = Mint)

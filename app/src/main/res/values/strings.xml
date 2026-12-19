@@ -200,7 +200,7 @@
     <string name="wraith_persistent">it\'s a protected system app on this TV</string>
     <string name="home_chooser">The TV now asks which home screen to use. Choose %1$s on the TV and tick \"Always\". Nothing else was changed.</string>
     <string name="home_rolled_back">The Home button didn\'t open %1$s (it opened %2$s), so the app put everything back as it was.</string>
-    <string name="fire_tv_note">On Fire TV, Amazon doesn\'t allow changing the home screen. Installing apps works normally.</string>
+    <string name="fire_tv_note">On Fire TV, Amazon doesn\'t allow changing the home screen. Layouts are only installed: open them from the app list (or with the Open button here).</string>
     <string name="err_port_closed">The TV refused the connection on port 5555: debugging is off, or this TV only has \"Wireless debugging\" (use \"My TV only has Wireless debugging\" below).</string>
     <string name="wireless_only_note">TVs marked \"wireless debugging\" connect with a code: tap one and follow the pairing steps (only the first time).</string>
     <string name="via_wireless">wireless debugging</string>
@@ -460,4 +460,8 @@
     <string name="remote_only_connecting">Connecting to the TV…</string>
     <string name="remote_only_no_tv">No TV connected yet. Open the app and add your TV first.</string>
     <string name="remote_only_retry">Try again</string>
+    <string name="fire_layout_installed">%1$s installed. On Fire TV, open it from the app list.</string>
+    <string name="fire_layout_open">Open on the TV</string>
+    <string name="fire_layout_install">Install</string>
+    <string name="fire_restore_done">Done: the Amazon home screen is in use.</string>
 </resources>

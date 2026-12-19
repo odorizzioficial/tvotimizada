@@ -82,6 +82,13 @@ class Prefs(context: Context) {
         sp.edit().putString("shortcuts_$host", packages.joinToString(",")).apply()
     }
 
+    /** Fire TV: layout que o botao Home abre (Modo Fire TV). */
+    fun fireHome(host: String): String? = sp.getString("fire_home_$host", null)
+
+    fun setFireHome(host: String, pkg: String?) {
+        sp.edit().apply { if (pkg == null) remove("fire_home_$host") else putString("fire_home_$host", pkg) }.apply()
+    }
+
     /** App que o botao CH abre nesta TV (null = tecla TV, a TV ao vivo). */
     fun chApp(host: String): String? = sp.getString("ch_app_$host", null)
 

@@ -2,6 +2,7 @@ package com.odorizzioficial.tvotimizada.ui
 
 import android.app.Application
 import androidx.annotation.StringRes
+import com.odorizzioficial.tvotimizada.BuildConfig
 import com.odorizzioficial.tvotimizada.R
 import com.odorizzioficial.tvotimizada.data.UserMessage
 import com.odorizzioficial.tvotimizada.data.DownloadsBackup
@@ -397,6 +398,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (appVisible) TvConnectionService.start(context, c.info.title)
         // Tudo que deixa o app pronto comeca na hora, sem esperar o backup.
         startKeyHelper()
+        viewModelScope.launch(Dispatchers.IO) { runCatching { cleanupOldFireMode(c) } }
         if (!toRemote) {
             startStats()
             loadApps()
@@ -1057,6 +1059,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val c = client ?: return
         viewModelScope.launch {
             _state.update { it.copy(launcherTask = Task.Running(str(R.string.restoring_original))) }
+            // Fire TV: so desliga o Modo Fire TV (a tela da Amazon nunca saiu).
+            if (isFire()) {
+                runCatching { cleanupOldFireMode(c) }
+                runCatching { c.shell("input keyevent KEYCODE_HOME") }
+                val removed = runCatching { removeInstalledLayouts(c, keep = Launchers.FIRE_TV, homeBefore = null) }.getOrDefault(emptyList())
+                _state.update {
+                    it.copy(launcherTask = Task.Done(
+                        if (removed.isEmpty()) str(R.string.fire_restore_done) else str(R.string.restored_and_removed, removed.joinToString())
+                    ))
+                }
+                refreshLaunchers()
+                loadApps()
+                return@launch
+            }
             try {
                 // Tela inicial antes de voltar (o layout que estava em uso).
                 val homeBefore = runCatching {
@@ -1397,6 +1413,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Inicio: numeros da TV ----------
 
     /** Atualiza armazenamento, memoria, CPU e rede a cada 3 s enquanto o Inicio esta aberto. */
+    // ---------- Fire TV ----------
+
+    /** A TV conectada e um Fire TV (a tela da Amazon esta instalada). */
+    private fun isFire(s: UiState = _state.value): Boolean =
+        s.launchers.orEmpty().any { it.packageName == Launchers.FIRE_TV } || Launchers.FIRE_TV in s.installedPkgs
+
+    /**
+     * A versao 1.3.0 tinha um "Modo Fire TV" (servico de acessibilidade no Fire
+     * Stick). A Amazon bloqueia isso, entao ele saiu: aqui so desliga o que ficou.
+     */
+    private suspend fun cleanupOldFireMode(c: TvClient) {
+        val current = runCatching { c.shell("settings get secure enabled_accessibility_services").output.trim() }.getOrDefault("")
+        if (!current.contains("tvotimizada.fire.")) return
+        val list = current.split(':').filter { it.isNotBlank() && it != "null" && !it.contains("tvotimizada.fire.") }
+        runCatching {
+            if (list.isEmpty()) c.shell("settings delete secure enabled_accessibility_services")
+            else c.shell("settings put secure enabled_accessibility_services ${list.joinToString(":")}")
+        }
+        prefs.setFireHome(c.info.host, null)
+        log("Fire TV: servico antigo do Modo Fire TV desligado")
+    }
+
     /** Ultimo layout que estava no meio do carrossel (volta nele ao trocar de aba). */
     var lastLayoutId: String? = null
 
@@ -2066,9 +2104,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Aperta uma tecla do controle na TV. */
     fun sendKey(code: Int) {
-        if (client == null) return
+        val c = client ?: return
         keys.trySend(code)
+        // Fire TV: o volume e da TV. Tenta tambem pelo sistema do Fire (chega na TV pelo HDMI-CEC, se ela aceitar).
+        if ((code == RemoteKey.VOLUME_UP || code == RemoteKey.VOLUME_DOWN) && isFire()) {
+            val dir = if (code == RemoteKey.VOLUME_UP) "raise" else "lower"
+            viewModelScope.launch(Dispatchers.IO) {
+                val out = runCatching { c.shell("media volume --show --stream 3 --adj $dir 2>&1").allOutput }.getOrDefault("")
+                if (!fireVolumeLogged) {
+                    fireVolumeLogged = true
+                    log("Fire TV volume: " + out.lines().filter { it.isNotBlank() }.takeLast(3).joinToString(" ; ").take(300))
+                }
+            }
+        }
     }
+
+    private var fireVolumeLogged = false
 
     /** Liga o controle rapido (KeyServer na TV). Sem ele, o controle continua pelo "input keyevent". */
     private fun startKeyHelper() {
@@ -2267,7 +2318,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(launchers = list.items, wraithPresent = list.wraithPresent, wraithDisabled = list.wraithDisabled, currentHome = list.home) }
         val target = list.items.firstOrNull { it.packageName == pkg }?.copy(label = item.name)
             ?: LauncherItem(pkg, null, item.name, LauncherItem.Kind.NEW, true)
-        val outcome = adbLock.withLock { handover(c, target) }
+        // Fire TV: a Amazon nao deixa trocar a tela inicial. Fica so instalado (a pessoa abre pela lista de apps).
+        val outcome = if (isFire()) Task.Done(str(R.string.fire_layout_installed, item.name)) else adbLock.withLock { handover(c, target) }
         val after = adbLock.withLock { readLaunchers(c) }
         val installed = runCatching { Launchers.parsePackages(c.shell("pm list packages -e").output) }.getOrDefault(_state.value.installedPkgs)
         _state.update {

@@ -199,7 +199,7 @@
     <string name="wraith_persistent">es una app protegida del sistema en esta TV</string>
     <string name="home_chooser">La TV ahora pregunta qué pantalla de inicio usar. Elige %1$s en la TV y marca \"Siempre\". No se cambió nada más.</string>
     <string name="home_rolled_back">El botón Inicio no abrió %1$s (abrió %2$s), así que la app dejó todo como estaba.</string>
-    <string name="fire_tv_note">En Fire TV, Amazon no permite cambiar la pantalla de inicio. Instalar apps funciona normalmente.</string>
+    <string name="fire_tv_note">En Fire TV, Amazon no permite cambiar la pantalla de inicio. Los layouts solo se instalan: ábrelos desde la lista de apps (o con el botón Abrir aquí).</string>
     <string name="err_port_closed">La TV rechazó la conexión en el puerto 5555: la depuración está desactivada o esta TV solo tiene \"Depuración inalámbrica\" (usa \"Mi TV solo tiene Depuración inalámbrica\" abajo).</string>
     <string name="wireless_only_note">Las TVs marcadas con \"depuración inalámbrica\" se conectan con código: tócala y sigue la vinculación (solo la primera vez).</string>
     <string name="via_wireless">depuración inalámbrica</string>
@@ -459,4 +459,8 @@
     <string name="remote_only_connecting">Conectando a la TV…</string>
     <string name="remote_only_no_tv">Aún no hay TV conectada. Abre la app y añade tu TV primero.</string>
     <string name="remote_only_retry">Reintentar</string>
+    <string name="fire_layout_installed">%1$s instalado. En Fire TV, ábrelo desde la lista de apps.</string>
+    <string name="fire_layout_open">Abrir en la TV</string>
+    <string name="fire_layout_install">Instalar</string>
+    <string name="fire_restore_done">Listo: la pantalla de inicio de Amazon está en uso.</string>
 </resources>

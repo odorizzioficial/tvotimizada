@@ -108,7 +108,7 @@ O TV Otimizada faz pelo celular tudo o que antes precisava de Termux ou computad
 |---|---|
 | **Celular** | Android **8.0 ou mais novo**, de qualquer marca |
 | **TVs e aparelhos** | **Android TV** e **Google TV**: Sony, TCL, Xiaomi, Philips, Hisense (modelos Android), Chromecast com Google TV, Google TV Streamer, NVIDIA Shield e outros |
-| **Fire TV (Amazon)** | Instala apps normalmente. A Amazon não deixa trocar a tela inicial |
+| **Fire TV (Amazon)** | Instala apps e layouts normalmente (abra o layout pela lista de apps). A Amazon não deixa trocar a tela inicial. O volume depende do **HDMI-CEC** da TV |
 | **Não funciona** | **Samsung (Tizen)** e **LG (webOS)**, porque não são Android. Se tiverem um **Chromecast** ou **Fire TV Stick** ligado, o app funciona com ele |
 
 ---
