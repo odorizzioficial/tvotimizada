@@ -27,6 +27,29 @@ import com.odorizzioficial.tvotimizada.data.UpdateInstaller
 import com.odorizzioficial.tvotimizada.data.UpdateResult
 import com.odorizzioficial.tvotimizada.data.UpdateError
 import com.odorizzioficial.tvotimizada.data.LocaleHelper
+import com.odorizzioficial.tvotimizada.data.LayoutCatalog
+import com.odorizzioficial.tvotimizada.data.LayoutItem
+import com.odorizzioficial.tvotimizada.data.SavedTv
+import com.odorizzioficial.tvotimizada.data.TvConnectionService
+import com.odorizzioficial.tvotimizada.data.ConnectionEvents
+import com.odorizzioficial.tvotimizada.adb.AppLabels
+import com.odorizzioficial.tvotimizada.adb.KeyHelper
+import kotlinx.coroutines.channels.Channel
+import com.odorizzioficial.tvotimizada.adb.CleanCandidate
+import com.odorizzioficial.tvotimizada.adb.CleanGroup
+import com.odorizzioficial.tvotimizada.adb.CleanPlanner
+import com.odorizzioficial.tvotimizada.adb.CleanProtection
+import com.odorizzioficial.tvotimizada.adb.DebloatCatalog
+import com.odorizzioficial.tvotimizada.adb.DeviceProps
+import com.odorizzioficial.tvotimizada.adb.ModelMatcher
+import com.odorizzioficial.tvotimizada.adb.RemoteKey
+import com.odorizzioficial.tvotimizada.adb.LiveTv
+import com.odorizzioficial.tvotimizada.adb.Shortcuts
+import com.odorizzioficial.tvotimizada.adb.StatsSample
+import com.odorizzioficial.tvotimizada.adb.TvApp
+import com.odorizzioficial.tvotimizada.adb.TvApps
+import com.odorizzioficial.tvotimizada.adb.TvStats
+import com.odorizzioficial.tvotimizada.adb.TvStatsReader
 import dadb.AdbAuthException
 import dadb.AdbConnectException
 import dadb.InstallResult
@@ -47,6 +70,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface ConnState {
     data object Disconnected : ConnState
@@ -73,6 +97,48 @@ sealed interface UpdateStatus {
     data object Available : UpdateStatus
     data class Failed(val message: String) : UpdateStatus
 }
+
+/** Abas do menu flutuante dentro da TV. */
+enum class TvTab { HOME, APPS, REMOTE, LAYOUTS, RESTORE }
+
+/** O que o Modo Limpar faz alem de desativar apps. */
+data class CleanOptions(
+    val caches: Boolean = true,
+    val background: Boolean = true,
+    val animations: Boolean = false,
+    val adBlockDns: Boolean = false
+)
+
+data class CleanState(
+    val analyzing: Boolean = false,
+    /** Null = ainda nao analisou a TV. */
+    val candidates: List<CleanCandidate>? = null,
+    val selected: Set<String> = emptySet(),
+    /** Nome da lista testada usada (null = nenhuma lista do modelo). */
+    val listTitle: String? = null,
+    val exact: Boolean = false,
+    val options: CleanOptions = CleanOptions(),
+    val task: Task = Task.Idle,
+    /** Apps que a limpeza desativou nesta TV (para desfazer). */
+    val cleanedCount: Int = 0
+)
+
+/** Um app na lista de Fechar apps / Limpar cache. */
+data class QuickApp(val pkg: String, val label: String, val bytes: Long = 0L)
+
+/** Painel aberto no Inicio: apps abertos (CLOSE) ou cache dos apps (CACHE). */
+data class QuickPanel(
+    val kind: Kind,
+    val loading: Boolean = true,
+    val apps: List<QuickApp> = emptyList(),
+    /** A TV deixa limpar o cache de um app so (Android 14+). */
+    val perApp: Boolean = true
+) {
+    enum class Kind { CLOSE, CACHE }
+}
+
+/** Acoes da aba Apps. */
+enum class AppAction { OPEN, STOP, UNINSTALL, DISABLE, ENABLE }
 
 /** Andamento de uma tarefa longa (instalar, ajustar a tela inicial...). */
 sealed interface Task {
@@ -113,12 +179,46 @@ data class UiState(
     val installedVersion: String = "",
     val runningOnTv: Boolean = false,
     /** Ultimo app instalado (pacote, nome) para o botao "Abrir na TV". */
-    val lastInstalled: Pair<String, String>? = null
+    val lastInstalled: Pair<String, String>? = null,
+    /** TVs ja conectadas neste celular (tela de entrada). */
+    val savedTvs: List<SavedTv> = emptyList(),
+    val tab: TvTab = TvTab.HOME,
+    val stats: TvStats? = null,
+    val clean: CleanState = CleanState(),
+    val apps: List<TvApp>? = null,
+    /** Lendo a lista de apps (nao trava o resto do app). */
+    val appsLoading: Boolean = false,
+    val appsTask: Task = Task.Idle,
+    /** Pacotes ativos na TV (atalhos do controle e layouts ja instalados). */
+    val installedPkgs: Set<String> = emptySet(),
+    val layouts: List<LayoutItem>? = null,
+    val layoutTask: Task = Task.Idle,
+    /** Layout sendo instalado agora. */
+    val layoutBusy: String? = null,
+    /** Pacote da tela inicial atual da TV. */
+    val currentHome: String? = null,
+    /** Controle rapido ligado na TV (teclas na hora). */
+    val fastRemote: Boolean = false,
+    /** Layouts instalados com versao nova no GitHub (id -> versao nova). */
+    val layoutUpdates: Map<String, String> = emptyMap(),
+    /** Atalhos do controle escolhidos pela pessoa (null = os de sempre). */
+    val shortcuts: List<String>? = null,
+    /** Fechar apps / Limpar cache, no Inicio. */
+    val quickTask: Task = Task.Idle,
+    /** Qual acao rapida esta rodando ("close" ou "cache"). */
+    val quickBusy: String? = null,
+    val quickPanel: QuickPanel? = null,
+    /** App que o botao CH do controle abre (null = TV ao vivo). */
+    val chApp: String? = null
 ) {
     val connected: TvInfo? get() = (conn as? ConnState.Connected)?.info
     val busy: Boolean
         get() = conn is ConnState.Connecting || install is Task.Running || launcherTask is Task.Running ||
-            backupTask is Task.Running
+            backupTask is Task.Running || clean.task is Task.Running || clean.analyzing ||
+            appsTask is Task.Running || layoutTask is Task.Running || quickBusy != null
+
+    /** Dentro da TV (conectada ou com a conexao caida esperando reconectar). */
+    val inTv: Boolean get() = conn is ConnState.Connected || conn is ConnState.Lost
 }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -132,19 +232,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             host = prefs.lastHost,
             port = prefs.lastPort.toString(),
             installedVersion = updateChecker.installedVersion(),
-            runningOnTv = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+            runningOnTv = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
+            savedTvs = prefs.savedTvs()
         )
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var client: TvClient? = null
+
+    /** Nomes dos apps como a TV mostra (pacote -> nome). */
+    private var tvNames: Map<String, String> = emptyMap()
+    /** Conexao em que os nomes ja foram lidos (uma vez por conexao). */
+    private var namesReadFor: TvClient? = null
+    /** Aberto pelo bloco da central ou pelo atalho: vai direto para o Controle. */
+    private var pendingRemote = false
     private val adbLock = Mutex()
     private var scanJob: Job? = null
     private var deviceKey: String? = null
     private var keepAliveJob: Job? = null
 
+    private var statsJob: Job? = null
+    private var statsSample: StatsSample? = null
+    /** Conexao automatica com a ultima TV ao abrir o app (erro mais suave). */
+    private var autoConnecting = false
+
+    /** O app esta na tela (o servico de segundo plano so pode comecar assim). */
+    private var appVisible = true
+
     init {
         checkForUpdate()
+        // "Desconectar" na notificacao (ou o app fechado pela lista de recentes).
+        viewModelScope.launch { ConnectionEvents.disconnect.collect { disconnect() } }
+        // Deixa pronto o arquivo do controle rapido (fica mais rapido na hora de usar).
+        viewModelScope.launch(Dispatchers.IO) { KeyHelper.prepare(context) }
+        // Ao abrir o app, entra sozinho na ultima TV usada.
+        val last = prefs.lastHost
+        if (last.isNotBlank() && _state.value.savedTvs.any { it.host == last }) {
+            autoConnecting = true
+            connect(last)
+        }
     }
 
     // ---------- Conexao ----------
@@ -199,6 +325,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     backup = null, backupTask = Task.Idle, plan = null
                 )
             }
+            val auto = autoConnecting
+            autoConnecting = false
             try {
                 val c = openTv(host, port) ?: return@launch
                 onConnected(c)
@@ -206,9 +334,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (t: Throwable) {
                 val msg = friendlyError(t)
-                _state.update { it.copy(conn = ConnState.Error(msg)) }
+                val shown = if (auto) str(R.string.auto_connect_failed, prefs.tvName(host) ?: host) else msg
+                _state.update { it.copy(conn = ConnState.Error(shown)) }
                 log("⚠ $msg")
             }
+        }
+    }
+
+    /** Toque numa TV salva: conecta nela (pela porta que ela usou da ultima vez). */
+    fun connectSaved(tv: SavedTv) {
+        if (!tv.wireless) _state.update { it.copy(port = prefs.lastPort.toString()) }
+        connect(tv.host)
+    }
+
+    fun forgetTv(host: String) {
+        prefs.forgetTv(host)
+        _state.update { it.copy(savedTvs = prefs.savedTvs()) }
+    }
+
+    fun selectTab(tab: TvTab) {
+        _state.update { it.copy(tab = tab) }
+        when (tab) {
+            TvTab.HOME -> startStats()
+            TvTab.APPS -> { stopStats(); if (_state.value.apps == null && !_state.value.appsLoading) loadApps() }
+            TvTab.REMOTE -> { stopStats(); startKeyHelper(); if (_state.value.installedPkgs.isEmpty()) loadInstalled() }
+            TvTab.LAYOUTS -> { stopStats(); refreshLayouts() }
+            TvTab.RESTORE -> { stopStats(); if (_state.value.launchers == null) refreshLaunchers() }
         }
     }
 
@@ -224,11 +375,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.setTvName(c.info.host, c.info.title)
         prefs.lastHost = c.info.host
         if (c.info.wireless) prefs.setWirelessPort(c.info.host, c.info.port) else prefs.lastPort = c.info.port
+        prefs.rememberTv(SavedTv(c.info.host, c.info.title, c.info.brandModel, c.info.wireless, System.currentTimeMillis()))
         startKeepAlive(c)
-        _state.update { it.copy(conn = ConnState.Connected(c.info), pairing = it.pairing.copy(open = false, code = "")) }
+        statsSample = null
+        tvNames = prefs.appNames(c.info.host)
+        panelResolution = null
+        namesReadFor = null
+        val toRemote = pendingRemote
+        pendingRemote = false
+        _state.update {
+            it.copy(
+                conn = ConnState.Connected(c.info), pairing = it.pairing.copy(open = false, code = ""),
+                savedTvs = prefs.savedTvs(), tab = if (toRemote) TvTab.REMOTE else TvTab.HOME, stats = null,
+                chApp = prefs.chApp(c.info.host),
+                clean = CleanState(cleanedCount = prefs.cleanedBy(c.info.host).size),
+                apps = null, appsLoading = false, appsTask = Task.Idle, installedPkgs = emptySet(), layoutTask = Task.Idle, currentHome = null,
+                shortcuts = prefs.shortcuts(c.info.host), quickTask = Task.Idle, quickBusy = null, quickPanel = null
+            )
+        }
         log(str(R.string.log_connected, c.info.title, c.info.androidVersion))
-        prepareBackup(c)
-        refreshLaunchers()
+        if (appVisible) TvConnectionService.start(context, c.info.title)
+        // Tudo que deixa o app pronto comeca na hora, sem esperar o backup.
+        startKeyHelper()
+        if (!toRemote) {
+            startStats()
+            loadApps()
+            prepareBackup(c)
+            refreshLaunchers()
+        } else {
+            // Aberto so para o controle: o controle rapido sai primeiro, o resto vem logo depois.
+            viewModelScope.launch {
+                withTimeoutOrNull(5_000) { keyHelperJob?.join() }
+                if (client !== c) return@launch
+                loadApps()
+                prepareBackup(c)
+                refreshLaunchers()
+            }
+        }
     }
 
     /**
@@ -342,6 +525,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun disconnect() {
+        TvConnectionService.stop(context)
         disconnectSilently()
         _state.update {
             it.copy(conn = ConnState.Disconnected, launchers = null, launcherTask = Task.Idle, backup = null, backupTask = Task.Idle, plan = null)
@@ -369,9 +553,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun connectionLost() {
+        stopKeyHelper()
         client?.close()
         client = null
         deviceKey = null
+        stopStats()
         log("⚠ " + str(R.string.conn_lost_banner))
         _state.update { it.copy(conn = ConnState.Lost(str(R.string.conn_lost_banner)), launchers = null) }
     }
@@ -379,6 +565,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun reconnect() = connect(_state.value.host)
 
     private fun disconnectSilently() {
+        TvConnectionService.stop(context)
+        stopStats()
+        stopKeyHelper()
         keepAliveJob?.cancel()
         keepAliveJob = null
         client?.close()
@@ -621,7 +810,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(launcherTask = Task.Running(str(R.string.reading_launchers))) }
             try {
                 val list = adbLock.withLock { readLaunchers(c) }
-                _state.update { it.copy(launchers = list.items, wraithPresent = list.wraithPresent, wraithDisabled = list.wraithDisabled, launcherTask = Task.Idle) }
+                _state.update { it.copy(launchers = list.items, wraithPresent = list.wraithPresent, wraithDisabled = list.wraithDisabled, currentHome = list.home, launcherTask = Task.Idle) }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -632,7 +821,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private data class LauncherScan(val items: List<LauncherItem>, val wraithPresent: Boolean, val wraithDisabled: Boolean)
+    private data class LauncherScan(
+        val items: List<LauncherItem>,
+        val wraithPresent: Boolean,
+        val wraithDisabled: Boolean,
+        val home: String? = null
+    )
 
     private suspend fun readLaunchers(c: TvClient): LauncherScan {
         val home = Launchers.parseComponents(c.shell(Launchers.QUERY_HOME).allOutput)
@@ -665,7 +859,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
         }.sortedWith(compareBy<LauncherItem>({ it.kind.ordinal }, { it.label }))
 
-        return LauncherScan(items, Launchers.SETUP_WRAITH in all, Launchers.SETUP_WRAITH in disabled)
+        val homeComp = runCatching { Launchers.parseComponents(c.shell(Launchers.RESOLVE_HOME).allOutput).lastOrNull() }.getOrNull()
+        val homeNow = homeComp?.substringBefore('/')
+        // Guarda a tela inicial de fabrica na primeira vez que ela aparece (antes de qualquer troca).
+        if (homeComp != null && homeComp.contains('/') && homeNow in system && homeNow != Launchers.SETUP_WRAITH &&
+            homeNow != "com.android.settings" && prefs.factoryHome(c.info.host) == null
+        ) {
+            prefs.setFactoryHome(c.info.host, homeComp)
+        }
+        return LauncherScan(items, Launchers.SETUP_WRAITH in all, Launchers.SETUP_WRAITH in disabled, homeNow)
     }
 
     /**
@@ -688,7 +890,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val list = adbLock.withLock { readLaunchers(c) }
                 _state.update {
                     it.copy(
-                        launchers = list.items, wraithPresent = list.wraithPresent, wraithDisabled = list.wraithDisabled,
+                        launchers = list.items, wraithPresent = list.wraithPresent, wraithDisabled = list.wraithDisabled, currentHome = list.home,
                         launcherTask = outcome
                     )
                 }
@@ -840,7 +1042,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     prefs.setDisabledBy(c.info.host, ours)
                 }
                 val list = adbLock.withLock { readLaunchers(c) }
-                _state.update { it.copy(launchers = list.items, wraithPresent = list.wraithPresent, wraithDisabled = list.wraithDisabled, launcherTask = Task.Idle) }
+                _state.update { it.copy(launchers = list.items, wraithPresent = list.wraithPresent, wraithDisabled = list.wraithDisabled, currentHome = list.home, launcherTask = Task.Idle) }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -856,22 +1058,55 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(launcherTask = Task.Running(str(R.string.restoring_original))) }
             try {
-                adbLock.withLock {
+                // Tela inicial antes de voltar (o layout que estava em uso).
+                val homeBefore = runCatching {
+                    Launchers.parseComponents(c.shell(Launchers.RESOLVE_HOME).allOutput).lastOrNull()?.substringBefore('/')
+                }.getOrNull()
+                val outcome = adbLock.withLock {
+                    // 1) Reativa as telas de fabrica (e a do Google TV) que o app desativou.
                     val ours = prefs.disabledBy(c.info.host).toMutableSet()
                     val disabled = Launchers.parsePackages(c.shell("pm list packages -d").output)
                     val toEnable = (ours + Launchers.STOCK.keys + Launchers.SETUP_WRAITH).filter { it in disabled }
                     for (pkg in toEnable) enable(c, pkg, ours)
                     ours.clear()
                     prefs.setDisabledBy(c.info.host, ours)
-                    runCatching { c.shell("input keyevent KEYCODE_HOME") }
+                    if (toEnable.isNotEmpty()) delay(1_500)
+
+                    // 2) Devolve o Home para a tela de fabrica (senao o layout continua sendo o Home).
+                    val factory = factoryHome(c)
+                    if (factory == null) {
+                        runCatching { c.shell("input keyevent KEYCODE_HOME") }
+                        return@withLock Task.Done(str(R.string.restored_original))
+                    }
+                    val pkg = factory.substringBefore('/')
+                    setHome(c, pkg, factory, c.info.sdk)
+                    delay(1_500)
+                    setHome(c, pkg, factory, c.info.sdk)
+
+                    // 3) Confere de verdade, apertando o Home.
+                    val opens = homeKeyOpens(c)
+                    log("Home → ${opens ?: "?"}")
+                    when (opens) {
+                        null, pkg -> {
+                            // 4) So agora, com a tela de fabrica de volta, tira os layouts instalados.
+                            val removed = removeInstalledLayouts(c, keep = pkg, homeBefore = homeBefore)
+                            if (removed.isEmpty()) Task.Done(str(R.string.restored_original))
+                            else Task.Done(str(R.string.restored_and_removed, removed.joinToString()))
+                        }
+                        "android" -> Task.Failed(str(R.string.restore_pick_factory, Launchers.labelFor(pkg)))
+                        else -> Task.Failed(str(R.string.restore_home_stuck, Launchers.labelFor(opens)))
+                    }
                 }
                 val list = adbLock.withLock { readLaunchers(c) }
                 _state.update {
                     it.copy(
-                        launchers = list.items, wraithPresent = list.wraithPresent, wraithDisabled = list.wraithDisabled,
-                        launcherTask = Task.Done(str(R.string.restored_original))
+                        launchers = list.items, wraithPresent = list.wraithPresent, wraithDisabled = list.wraithDisabled, currentHome = list.home,
+                        launcherTask = outcome
                     )
                 }
+                // Os layouts removidos somem das listas.
+                loadApps()
+                loadInstalled()
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -879,6 +1114,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 markLostIfClosed(t)
             }
         }
+    }
+
+    /**
+     * Desinstala as telas iniciais que o app instalou nesta TV e a que estava
+     * em uso antes de voltar (se nao veio com a TV). Nunca a de fabrica.
+     * Devolve os nomes do que saiu.
+     */
+    private suspend fun removeInstalledLayouts(c: TvClient, keep: String, homeBefore: String?): List<String> {
+        val host = c.info.host
+        val system = Launchers.parsePackages(c.shell("pm list packages -s").output)
+        val installed = Launchers.parsePackages(c.shell("pm list packages").output)
+        val candidates = prefs.installedLayouts(host) + listOfNotNull(homeBefore)
+        val removed = mutableListOf<String>()
+        for (p in candidates) {
+            if (p == keep || p == context.packageName || p in system || p !in installed || !CleanPlanner.isValidPackage(p)) continue
+            val out = runCatching { c.shell("pm uninstall $p").allOutput }.getOrDefault("")
+            if (out.contains("Success")) {
+                val name = _state.value.layouts?.firstOrNull { it.pkg == p }?.name ?: Launchers.labelFor(p)
+                removed += name
+                log("pm uninstall $p")
+            }
+        }
+        prefs.setInstalledLayouts(host, emptySet())
+        return removed
+    }
+
+    /**
+     * A tela inicial de fabrica: a do backup feito antes de qualquer mudanca,
+     * a guardada na primeira conexao ou a tela do sistema que pode ser o Home.
+     */
+    private suspend fun factoryHome(c: TvClient): String? {
+        val system = Launchers.parsePackages(c.shell("pm list packages -s").output)
+        val claimants = Launchers.parseComponents(c.shell(Launchers.QUERY_HOME).allOutput)
+        val notHome = setOf(Launchers.SETUP_WRAITH, "com.android.settings", "android", context.packageName)
+        fun usable(comp: String?): Boolean {
+            val p = comp?.takeIf { it.contains('/') }?.substringBefore('/') ?: return false
+            return p !in notHome && p in system
+        }
+        _state.value.backup?.home?.let { if (usable(it)) return it }
+        prefs.factoryHome(c.info.host)?.let { if (usable(it)) return it }
+        claimants.firstOrNull { it.substringBefore('/') in Launchers.STOCK }?.let { return it }
+        return claimants.firstOrNull { usable(it) }
     }
 
     fun rebootTv() {
@@ -1024,11 +1301,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val failures = result.failures
                 prefs.setDisabledBy(c.info.host, emptySet())
+                prefs.setCleanedBy(c.info.host, emptySet())
                 val list = adbLock.withLock { readLaunchers(c) }
                 _state.update {
                     it.copy(
                         plan = null,
-                        launchers = list.items, wraithPresent = list.wraithPresent, wraithDisabled = list.wraithDisabled,
+                        clean = it.clean.copy(cleanedCount = 0),
+                        launchers = list.items, wraithPresent = list.wraithPresent, wraithDisabled = list.wraithDisabled, currentHome = list.home,
                         backupTask = if (result.adminBlocked.isNotEmpty()) {
                             Task.Failed(
                                 str(R.string.restore_admin_blocked, result.adminBlocked.joinToString { p -> Launchers.labelFor(p) }) +
@@ -1114,6 +1393,896 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun formatDate(millis: Long): String =
         SimpleDateFormat(str(R.string.date_format), LocaleHelper.current(context)).format(Date(millis))
+
+    // ---------- Inicio: numeros da TV ----------
+
+    /** Atualiza armazenamento, memoria, CPU e rede a cada 3 s enquanto o Inicio esta aberto. */
+    /** Ultimo layout que estava no meio do carrossel (volta nele ao trocar de aba). */
+    var lastLayoutId: String? = null
+
+    /** Resolucao da tela da TV conectada ("" = nao deu para ler). */
+    private var panelResolution: String? = null
+
+    private fun area(res: String): Long {
+        val w = res.substringBefore('x').trim().toLongOrNull() ?: return 0
+        val h = res.substringAfter('x').trim().toLongOrNull() ?: return 0
+        return w * h
+    }
+
+    fun startStats() {
+        val c = client ?: return
+        if (statsJob?.isActive == true) return
+        statsJob = viewModelScope.launch {
+            var reads = 0
+            while (true) {
+                if (client !== c) return@launch
+                // Le mesmo com outra tarefa rodando: e um comando leve, num canal proprio.
+                val out = runCatching { c.shell(TvStatsReader.COMMAND).allOutput }.getOrNull()
+                if (out != null) {
+                    val (parsed, sample) = TvStatsReader.parse(out, statsSample, System.currentTimeMillis())
+                    statsSample = sample
+                    val stats = panelResolution?.takeIf { it.isNotEmpty() && area(it) > area(parsed.resolution) }
+                        ?.let { parsed.copy(resolution = it) } ?: parsed
+                    _state.update { it.copy(stats = stats) }
+                    reads++
+                }
+                // Resolucao de verdade da tela: uma vez por conexao, depois da primeira leitura (nao atrasa nada).
+                if (panelResolution == null && reads >= 1) {
+                    val raw = runCatching { c.shell(TvStatsReader.PANEL_COMMAND).allOutput }.getOrNull().orEmpty()
+                    panelResolution = TvStatsReader.parsePanel(raw).orEmpty()
+                    log("display: ${panelResolution!!.ifEmpty { "?" }} | " + raw.lines().filter { it.isNotBlank() }.take(8).joinToString(" ; ").take(400))
+                    _state.value.stats?.let { st ->
+                        if (area(panelResolution!!) > area(st.resolution)) _state.update { it.copy(stats = st.copy(resolution = panelResolution!!)) }
+                    }
+                }
+                // A segunda leitura vem logo, para o processador e a rede aparecerem rapido.
+                delay(if (reads <= 1) 1_000 else 3_000)
+            }
+        }
+    }
+
+    fun stopStats() {
+        statsJob?.cancel()
+        statsJob = null
+    }
+
+    /** App aberto ou em segundo plano: so le os numeros da TV com o Inicio na tela. */
+    fun onAppVisible(visible: Boolean) {
+        appVisible = visible
+        if (!visible) {
+            stopStats()
+            return
+        }
+        val info = (_state.value.conn as? ConnState.Connected)?.info ?: return
+        // Mantem a conexao viva em segundo plano (notificacao "Conectado a ...").
+        TvConnectionService.start(context, info.title)
+        if (_state.value.tab == TvTab.HOME) startStats()
+    }
+
+    /** Pacotes ativos na TV (para os atalhos do controle e os layouts). */
+    fun loadInstalled() {
+        val c = client ?: return
+        viewModelScope.launch {
+            val pkgs = runCatching { Launchers.parsePackages(c.shell("pm list packages -e").output) }.getOrNull()
+                ?: return@launch
+            _state.update { it.copy(installedPkgs = pkgs) }
+        }
+    }
+
+    // ---------- Acoes rapidas do Inicio ----------
+
+    fun closeQuickPanel() = _state.update { it.copy(quickPanel = null, quickTask = Task.Idle) }
+
+    private fun labelOf(pkg: String): String =
+        _state.value.apps?.firstOrNull { it.pkg == pkg }?.label ?: AppLabels.label(pkg)
+
+    /** Abre a lista dos apps abertos na TV (recentes e os que ficaram rodando). */
+    fun openClosePanel() {
+        val c = client ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(quickPanel = QuickPanel(QuickPanel.Kind.CLOSE), quickTask = Task.Idle) }
+            try {
+                val pkgs = runningApps(c)
+                _state.update { it.copy(quickPanel = QuickPanel(QuickPanel.Kind.CLOSE, loading = false, apps = pkgs.map { p -> QuickApp(p, labelOf(p)) })) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _state.update { it.copy(quickPanel = null, quickTask = Task.Failed(friendlyError(t))) }
+                markLostIfClosed(t)
+            }
+        }
+    }
+
+    /**
+     * Apps que a tela inicial usa por tras (fechar eles deixa abas vazias, ex.: a aba
+     * Filmes/Programas do Google TV vem do com.google.android.videos). Nunca sao fechados.
+     */
+    private val KEEP_RUNNING = setOf(
+        "com.google.android.videos",                // Filmes e Programas do Google TV
+        "com.google.android.apps.tv.launcherx",     // tela inicial do Google TV
+        "com.google.android.tvrecommendations",     // recomendacoes da tela inicial
+        "com.google.android.leanbacklauncher",
+        "com.google.android.leanbacklauncher.recommendations",
+        "com.google.android.katniss",               // Google Assistente / busca
+        "com.google.android.apps.tv.dreamx",        // descanso de tela (Modo ambiente)
+        "com.google.android.apps.mediashell",       // Chromecast integrado
+        "com.google.android.tungsten.setupwraith",
+        "com.google.android.gms",
+        "com.google.android.gsf",
+        "com.google.android.tvlauncher",
+        "com.android.tv.settings",
+        "com.tcl.tv",                               // TV ao vivo da TCL
+        "com.tcl.launcherx"
+    )
+
+    /** Conexao e lista dos apps que abrem pela tela da TV (le uma vez por conexao). */
+    private var launchableFor: TvClient? = null
+    private var launchable: Set<String> = emptySet()
+
+    /** Apps com icone na tela inicial da TV (LEANBACK_LAUNCHER ou LAUNCHER). */
+    private suspend fun launchablePackages(c: TvClient): Set<String> {
+        if (launchableFor === c && launchable.isNotEmpty()) return launchable
+        val out = runCatching {
+            c.shell(
+                "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER 2>/dev/null; " +
+                    "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER 2>/dev/null"
+            ).output
+        }.getOrDefault("")
+        var pkgs = Regex("""([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/""").findAll(out).map { it.groupValues[1] }.toSet()
+        // Android antigo sem "cmd package": usa todos os apps (a protecao tira o sistema).
+        if (pkgs.isEmpty()) pkgs = runCatching { Launchers.parsePackages(c.shell("pm list packages").output) }.getOrDefault(emptySet())
+        launchable = pkgs
+        launchableFor = c
+        return pkgs
+    }
+
+    private suspend fun runningApps(c: TvClient): List<String> {
+        val out = c.shell(
+            "dumpsys activity recents 2>/dev/null | grep -oE '(realActivity=[{]*[A-Za-z0-9_.]+|A=[0-9]+:[A-Za-z0-9_.]+)'; " +
+                "echo @PS; ps -A -o NAME 2>/dev/null || ps"
+        ).output
+        val recents = Regex("""(?:realActivity=\{?|A=\d+:)([A-Za-z0-9_.]+)""").findAll(out.substringBefore("@PS"))
+            .map { it.groupValues[1] }.toList()
+        val running = out.substringAfter("@PS").lines()
+            .map { it.trim().substringAfterLast(' ').substringBefore(':') }.toSet()
+        // Qualquer app que abre pela tela da TV (Netflix, YouTube... muitos vem com a TV e nao sao "-3").
+        val user = launchablePackages(c)
+        val home = Launchers.parseComponents(c.shell(Launchers.RESOLVE_HOME).allOutput).lastOrNull()?.substringBefore('/')
+        val ime = c.shell("settings get secure default_input_method").allOutput.trim().substringBefore('/')
+        val keep = setOfNotNull(home, ime, context.packageName, "android", "com.android.systemui") + KEEP_RUNNING
+        // Primeiro os recentes (na ordem da TV), depois os que ficaram rodando escondidos.
+        return (recents + running.filter { it in user }).distinct()
+            .filter { CleanPlanner.isValidPackage(it) && it !in keep && !CleanProtection.isProtected(it, keep) }
+    }
+
+    /** Fecha um app (arrastou o cartao). */
+    fun closeOne(pkg: String) {
+        val c = client ?: return
+        if (!CleanPlanner.isValidPackage(pkg)) return
+        _state.update { s -> s.copy(quickPanel = s.quickPanel?.let { p -> p.copy(apps = p.apps.filter { it.pkg != pkg }) }) }
+        viewModelScope.launch {
+            runCatching { c.shell("am force-stop $pkg") }.onFailure { markLostIfClosed(it) }
+        }
+    }
+
+    /** Fecha todos os apps da lista e mostra quanta memoria voltou. */
+    fun closeAll() {
+        val listed = _state.value.quickPanel?.apps.orEmpty().map { it.pkg }.filter { CleanPlanner.isValidPackage(it) }
+        runCloseAll { listed }
+    }
+
+    /** Controle: fecha tudo de uma vez, sem mostrar a lista (so o resultado). */
+    fun quickCloseAll() {
+        _state.update { it.copy(quickPanel = null) }
+        runCloseAll { runningApps(it) }
+    }
+
+    private fun runCloseAll(findTargets: suspend (TvClient) -> List<String>) {
+        val c = client ?: return
+        if (_state.value.quickBusy != null) return
+        viewModelScope.launch {
+            _state.update { it.copy(quickBusy = "close", quickTask = Task.Running(str(R.string.quick_closing))) }
+            try {
+                val targets = findTargets(c)
+                val freed = adbLock.withLock {
+                    val before = memAvailable(c)
+                    if (targets.isNotEmpty()) c.shell(targets.joinToString("; ") { "am force-stop $it" })
+                    runCatching { c.shell("am kill-all") }
+                    delay(800)
+                    (memAvailable(c) - before).coerceAtLeast(0)
+                }
+                val msg = str(R.string.quick_closed, targets.size, formatBytes(freed))
+                log(msg)
+                _state.update { s ->
+                    s.copy(quickBusy = null, quickTask = Task.Done(msg), quickPanel = s.quickPanel?.copy(apps = emptyList()))
+                }
+                statsSample = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _state.update { it.copy(quickBusy = null, quickTask = Task.Failed(friendlyError(t))) }
+                markLostIfClosed(t)
+            }
+        }
+    }
+
+    /** Abre a lista dos apps com mais cache (o Android guarda esses numeros). */
+    fun openCachePanel() {
+        val c = client ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(quickPanel = QuickPanel(QuickPanel.Kind.CACHE, perApp = c.info.sdk >= 34), quickTask = Task.Idle) }
+            try {
+                val out = c.shell("dumpsys diskstats").output
+                val names = Regex("""Package Names: \[(.*?)]""").find(out)?.groupValues?.get(1).orEmpty()
+                    .split(',').map { it.trim().trim('"') }
+                val sizes = Regex("""Cache Sizes: \[(.*?)]""").find(out)?.groupValues?.get(1).orEmpty()
+                    .split(',').map { it.trim().toLongOrNull() ?: 0L }
+                val apps = names.zip(sizes)
+                    .filter { (p, b) -> b >= 64 * 1024 && CleanPlanner.isValidPackage(p) }
+                    .sortedByDescending { it.second }
+                    .take(60)
+                    .map { (p, b) -> QuickApp(p, labelOf(p), b) }
+                    .let { known ->
+                        // O Android so atualiza esses tamanhos de vez em quando: os apps da tela
+                        // inicial que nao estao na conta entram tambem (sem o tamanho).
+                        val have = known.map { it.pkg }.toSet()
+                        val keep = setOfNotNull(_state.value.currentHome, context.packageName)
+                        known + launchablePackages(c)
+                            .filter { it !in have && CleanPlanner.isValidPackage(it) && !CleanProtection.isProtected(it, keep) }
+                            .map { QuickApp(it, labelOf(it)) }
+                            .sortedBy { it.label.lowercase() }
+                    }
+                _state.update { s -> s.copy(quickPanel = s.quickPanel?.copy(loading = false, apps = apps)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _state.update { it.copy(quickPanel = null, quickTask = Task.Failed(friendlyError(t))) }
+                markLostIfClosed(t)
+            }
+        }
+    }
+
+    /** Limpa o cache de um app so (Android 14+; nos outros, so o de todos de uma vez). */
+    fun clearCacheOne(app: QuickApp) {
+        val c = client ?: return
+        if (!CleanPlanner.isValidPackage(app.pkg) || c.info.sdk < 34) return
+        _state.update { s -> s.copy(quickPanel = s.quickPanel?.let { p -> p.copy(apps = p.apps.filter { it.pkg != app.pkg }) }) }
+        viewModelScope.launch {
+            val ok = runCatching { c.shell("pm clear --cache-only ${app.pkg}").allOutput.contains("Success") }
+                .onFailure { markLostIfClosed(it) }.getOrDefault(false)
+            if (ok) _state.update { it.copy(quickTask = Task.Done(str(R.string.quick_cache_one, app.label, formatBytes(app.bytes)))) }
+        }
+    }
+
+    /** Limpa o cache de todos os apps da TV (arquivos temporarios; os apps refazem). */
+    fun clearCaches() {
+        val c = client ?: return
+        if (_state.value.quickBusy != null) return
+        viewModelScope.launch {
+            _state.update { it.copy(quickBusy = "cache", quickTask = Task.Running(str(R.string.quick_cleaning_cache))) }
+            try {
+                val freed = adbLock.withLock {
+                    val before = freeBytes(c)
+                    sh(c, "pm trim-caches 999G")
+                    (freeBytes(c) - before).coerceAtLeast(0)
+                }
+                val msg = if (freed < 1024 * 1024) str(R.string.quick_cache_clean_already) else str(R.string.quick_cache_done, formatBytes(freed))
+                log(msg)
+                _state.update { s -> s.copy(quickBusy = null, quickTask = Task.Done(msg), quickPanel = s.quickPanel?.copy(apps = emptyList())) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _state.update { it.copy(quickBusy = null, quickTask = Task.Failed(friendlyError(t))) }
+                markLostIfClosed(t)
+            }
+        }
+    }
+
+    private suspend fun memAvailable(c: TvClient): Long = runCatching {
+        Regex("""MemAvailable:\s+(\d+)""").find(c.shell("cat /proc/meminfo").output)?.groupValues?.get(1)?.toLong()?.times(1024)
+    }.getOrNull() ?: 0L
+
+    // ---------- Atalhos do controle ----------
+
+    /** Atalhos que a pessoa escolheu (sem os fixos), ou os de sempre que existem na TV. */
+    fun customShortcuts(state: UiState = _state.value): List<String> =
+        state.shortcuts ?: Shortcuts.available(state.installedPkgs).map { it.second }.filter { it !in Shortcuts.FIXED_PACKAGES }
+
+    fun addShortcut(pkg: String) = changeShortcuts { if (pkg in it) it else it + pkg }
+
+    fun removeShortcut(pkg: String) = changeShortcuts { it - pkg }
+
+    private fun changeShortcuts(change: (List<String>) -> List<String>) {
+        val host = _state.value.connected?.host ?: return
+        val next = change(customShortcuts())
+        prefs.setShortcuts(host, next)
+        _state.update { it.copy(shortcuts = next) }
+    }
+
+    // ---------- Modo Limpar ----------
+
+    /** Le a TV, acha a lista testada do modelo e monta o que pode ser desativado. */
+    fun analyzeClean() {
+        val c = client ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(clean = it.clean.copy(analyzing = true, task = Task.Idle)) }
+            try {
+                val catalog = withContext(Dispatchers.IO) { DebloatCatalog.load(context) }
+                val (props, enabled, live) = adbLock.withLock {
+                    val p = c.shell(
+                        "getprop ro.product.model; getprop ro.product.device; getprop ro.product.name; " +
+                            "getprop ro.product.brand; getprop ro.product.manufacturer; getprop ro.build.version.release"
+                    ).output.lines().map { it.trim() }
+                    val props = DeviceProps(
+                        model = p.getOrElse(0) { "" }, device = p.getOrElse(1) { "" }, product = p.getOrElse(2) { "" },
+                        brand = p.getOrElse(3) { "" }, manufacturer = p.getOrElse(4) { "" }, release = p.getOrElse(5) { "" }
+                    )
+                    val enabled = Launchers.parsePackages(c.shell("pm list packages -e").output)
+                    // Em uso agora: a tela inicial e o teclado atuais nunca saem.
+                    val home = Launchers.parseComponents(c.shell(Launchers.RESOLVE_HOME).allOutput).lastOrNull()?.substringBefore('/')
+                    val ime = c.shell("settings get secure default_input_method").allOutput.trim().substringBefore('/')
+                    Triple(props, enabled, setOfNotNull(home, ime.takeIf { it.contains('.') }))
+                }
+                val match = ModelMatcher.best(props, catalog, enabled)
+                val candidates = CleanPlanner.candidates(match, catalog, enabled, live)
+                log(str(R.string.log_clean_list, match?.list?.id ?: "-", candidates.size))
+                _state.update {
+                    it.copy(
+                        clean = it.clean.copy(
+                            analyzing = false,
+                            candidates = candidates,
+                            selected = candidates.filter { c -> c.selected }.map { c -> c.pkg }.toSet(),
+                            listTitle = match?.list?.title?.substringBefore(" (")?.take(90),
+                            exact = match?.exact == true
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _state.update { it.copy(clean = it.clean.copy(analyzing = false, task = Task.Failed(friendlyError(t)))) }
+                markLostIfClosed(t)
+            }
+        }
+    }
+
+    fun toggleCleanApp(pkg: String) = _state.update {
+        val sel = it.clean.selected
+        it.copy(clean = it.clean.copy(selected = if (pkg in sel) sel - pkg else sel + pkg))
+    }
+
+    fun setCleanGroup(group: CleanGroup, extra: Boolean, on: Boolean) = _state.update {
+        val pkgs = it.clean.candidates.orEmpty().filter { c -> c.group == group && c.extra == extra }.map { c -> c.pkg }
+        it.copy(clean = it.clean.copy(selected = if (on) it.clean.selected + pkgs else it.clean.selected - pkgs.toSet()))
+    }
+
+    fun setCleanOptions(options: CleanOptions) = _state.update { it.copy(clean = it.clean.copy(options = options)) }
+
+    fun closeClean() = _state.update { it.copy(clean = it.clean.copy(candidates = null, selected = emptySet(), task = Task.Idle)) }
+
+    /**
+     * Limpa a TV: backup primeiro (obrigatorio), depois cache, apps em segundo
+     * plano, os apps marcados (um por um, conferindo de novo se nao sao
+     * protegidos) e os ajustes escolhidos. Tudo pode ser desfeito.
+     */
+    fun applyClean() {
+        val c = client ?: return
+        val clean = _state.value.clean
+        val chosen = clean.candidates.orEmpty().filter { it.pkg in clean.selected }
+        val opts = clean.options
+        viewModelScope.launch {
+            _state.update { it.copy(clean = it.clean.copy(task = Task.Running(str(R.string.clean_running)))) }
+            try {
+                val summary = adbLock.withLock {
+                    requireBackup(c)
+                    val host = c.info.host
+                    val freeBefore = freeBytes(c)
+                    if (opts.caches) sh(c, "pm trim-caches 999G")
+                    if (opts.background) runCatching { sh(c, "am kill-all") }
+
+                    val cleaned = prefs.cleanedBy(host).toMutableSet()
+                    var done = 0
+                    val failed = mutableListOf<String>()
+                    chosen.forEachIndexed { i, app ->
+                        _state.update {
+                            it.copy(clean = it.clean.copy(task = Task.Running(str(R.string.clean_disabling, app.label), i.toFloat() / chosen.size.coerceAtLeast(1))))
+                        }
+                        if (!CleanPlanner.isValidPackage(app.pkg) || CleanProtection.isProtected(app.pkg)) return@forEachIndexed
+                        val out = runCatching { sh(c, "pm disable-user --user 0 ${app.pkg}") }.getOrElse { it.message.orEmpty() }
+                        if (out.contains("disabled", true) && !out.contains("Exception", true)) {
+                            cleaned += app.pkg; done++
+                        } else {
+                            failed += app.label
+                        }
+                    }
+                    prefs.setCleanedBy(host, cleaned)
+
+                    if (opts.animations) {
+                        prefs.saveSetting(host, "animation", sh(c, "settings get global window_animation_scale").trim())
+                        for (k in listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")) {
+                            sh(c, "settings put global $k 0.5")
+                        }
+                    }
+                    if (opts.adBlockDns && c.info.sdk >= 28) {
+                        prefs.saveSetting(host, "dns_mode", sh(c, "settings get global private_dns_mode").trim())
+                        prefs.saveSetting(host, "dns_host", sh(c, "settings get global private_dns_specifier").trim())
+                        sh(c, "settings put global private_dns_specifier dns.adguard-dns.com")
+                        sh(c, "settings put global private_dns_mode hostname")
+                    }
+                    val freed = (freeBytes(c) - freeBefore).coerceAtLeast(0)
+                    Triple(done, freed, failed)
+                }
+                val (done, freed, failed) = summary
+                var msg = str(R.string.clean_done, done, formatBytes(freed))
+                if (failed.isNotEmpty()) msg += "\n" + str(R.string.clean_some_failed, failed.take(4).joinToString())
+                _state.update {
+                    it.copy(
+                        clean = it.clean.copy(
+                            task = Task.Done(msg), candidates = null, selected = emptySet(),
+                            cleanedCount = prefs.cleanedBy(c.info.host).size
+                        )
+                    )
+                }
+                refreshLaunchers()
+                statsSample = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _state.update { it.copy(clean = it.clean.copy(task = Task.Failed(friendlyError(t)))) }
+                markLostIfClosed(t)
+            }
+        }
+    }
+
+    /** Desfaz o Modo Limpar: reativa os apps e volta os ajustes como estavam. */
+    fun undoClean() {
+        val c = client ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(clean = it.clean.copy(task = Task.Running(str(R.string.clean_undoing)))) }
+            try {
+                adbLock.withLock {
+                    val host = c.info.host
+                    val ours = prefs.disabledBy(host).toMutableSet()
+                    val cleaned = prefs.cleanedBy(host)
+                    for (pkg in cleaned) if (CleanPlanner.isValidPackage(pkg)) runCatching { enable(c, pkg, ours) }
+                    prefs.setDisabledBy(host, ours)
+                    prefs.setCleanedBy(host, emptySet())
+                    prefs.savedSetting(host, "animation")?.let { before ->
+                        val v = before.toFloatOrNull()?.toString() ?: "1.0"
+                        for (k in listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")) {
+                            sh(c, "settings put global $k $v")
+                        }
+                        prefs.saveSetting(host, "animation", null)
+                    }
+                    prefs.savedSetting(host, "dns_mode")?.let { mode ->
+                        val dnsHost = prefs.savedSetting(host, "dns_host")
+                        if (dnsHost.isNullOrBlank() || dnsHost == "null") sh(c, "settings delete global private_dns_specifier")
+                        else sh(c, "settings put global private_dns_specifier $dnsHost")
+                        if (mode.isBlank() || mode == "null") sh(c, "settings delete global private_dns_mode")
+                        else sh(c, "settings put global private_dns_mode $mode")
+                        prefs.saveSetting(host, "dns_mode", null)
+                        prefs.saveSetting(host, "dns_host", null)
+                    }
+                }
+                _state.update { it.copy(clean = it.clean.copy(task = Task.Done(str(R.string.clean_undone)), cleanedCount = 0)) }
+                refreshLaunchers()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _state.update { it.copy(clean = it.clean.copy(task = Task.Failed(friendlyError(t)))) }
+                markLostIfClosed(t)
+            }
+        }
+    }
+
+    private suspend fun freeBytes(c: TvClient): Long = runCatching {
+        TvStatsReader.parse(c.shell("echo @DF; df -k /data 2>/dev/null || df /data").allOutput, null, 0L).first.storageFree
+    }.getOrDefault(0L)
+
+    fun formatBytes(bytes: Long): String {
+        val gb = bytes / (1024.0 * 1024 * 1024)
+        val mb = bytes / (1024.0 * 1024)
+        return when {
+            gb >= 1 -> String.format(LocaleHelper.current(context), "%.1f GB", gb)
+            mb >= 1 -> String.format(LocaleHelper.current(context), "%.0f MB", mb)
+            else -> "${bytes / 1024} KB"
+        }
+    }
+
+    // ---------- Apps da TV ----------
+
+    /** Le os apps da TV em segundo plano (a lista antiga continua na tela enquanto isso). */
+    fun loadApps() {
+        val c = client ?: return
+        if (_state.value.appsLoading) return
+        viewModelScope.launch {
+            _state.update { it.copy(appsLoading = true) }
+            try {
+                val apps = readApps(c)
+                _state.update { it.copy(apps = apps, appsLoading = false, installedPkgs = apps.filter { a -> a.enabled }.map { a -> a.pkg }.toSet()) }
+                readTvNames(c)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _state.update { it.copy(appsLoading = false, appsTask = Task.Failed(friendlyError(t))) }
+                markLostIfClosed(t)
+            }
+        }
+    }
+
+    /**
+     * As tres listas do pm rodam ao mesmo tempo na TV, num comando so (cada
+     * "pm list" leva quase um segundo nas TVs mais simples).
+     */
+    private suspend fun readApps(c: TvClient): List<TvApp> {
+        val tmp = "/data/local/tmp/tvo_apps"
+        val out = c.shell(
+            "pm list packages -s > ${tmp}_s 2>/dev/null & pm list packages -d > ${tmp}_d 2>/dev/null & " +
+                "pm list packages > ${tmp}_a 2>/dev/null & wait; " +
+                "echo @S; cat ${tmp}_s; echo @D; cat ${tmp}_d; echo @A; cat ${tmp}_a; rm -f ${tmp}_s ${tmp}_d ${tmp}_a"
+        ).output
+        val parts = HashMap<String, StringBuilder>()
+        var current = ""
+        out.lineSequence().forEach { line ->
+            val t = line.trim()
+            if (t.startsWith("@")) current = t.removePrefix("@") else parts.getOrPut(current) { StringBuilder() }.append(t).append('\n')
+        }
+        val all = Launchers.parsePackages(parts["A"]?.toString().orEmpty())
+        if (all.isEmpty()) throw IOException("pm list packages")
+        val system = Launchers.parsePackages(parts["S"]?.toString().orEmpty())
+        val disabled = Launchers.parsePackages(parts["D"]?.toString().orEmpty())
+        return TvApps.build(all, system, disabled, setOfNotNull(_state.value.currentHome, context.packageName), tvNames)
+    }
+
+    /**
+     * Le na TV o nome de cada app (o mesmo que aparece nos atalhos dela), uma
+     * vez por conexao, e troca na lista. Os nomes ficam guardados para a
+     * proxima vez ja abrir com eles.
+     */
+    private fun readTvNames(c: TvClient) {
+        if (namesReadFor === c) return
+        namesReadFor = c
+        viewModelScope.launch(Dispatchers.IO) {
+            // Primeiro o controle rapido fica pronto (ler os nomes pesa na TV e atrasava o "Preparando").
+            keyHelperJob?.join()
+            delay(1_500)
+            // Ja tem o nome de todos os apps guardado: nao precisa ler de novo.
+            val apps = _state.value.apps.orEmpty()
+            val launchableNow = runCatching { launchablePackages(c) }.getOrDefault(emptySet())
+            if (tvNames.isNotEmpty() && apps.none { it.pkg in launchableNow && it.pkg !in tvNames }) return@launch
+            val names = runCatching { KeyHelper.labels(context, c) }
+                .onFailure { log("⚠ labels: ${it.message}") }.getOrNull()
+            if (names.isNullOrEmpty() || client !== c) return@launch
+            tvNames = tvNames + names
+            prefs.setAppNames(c.info.host, tvNames)
+            _state.update { s ->
+                s.copy(apps = s.apps?.map { app -> names[app.pkg]?.let { app.copy(label = it) } ?: app })
+            }
+        }
+    }
+
+    /** Abrir, parar, desinstalar, desativar ou reativar um app da TV. */
+    fun appAction(app: TvApp, action: AppAction) {
+        val c = client ?: return
+        if (!CleanPlanner.isValidPackage(app.pkg)) return
+        viewModelScope.launch {
+            try {
+                when (action) {
+                    AppAction.OPEN -> {
+                        if (!launchOnTv(c, app.pkg)) _state.update { it.copy(appsTask = Task.Failed(str(R.string.open_failed, app.label))) }
+                        return@launch
+                    }
+                    AppAction.STOP -> {
+                        adbLock.withLock { sh(c, "am force-stop ${app.pkg}") }
+                        _state.update { it.copy(appsTask = Task.Done(str(R.string.app_stopped, app.label))) }
+                        return@launch
+                    }
+                    else -> Unit
+                }
+                _state.update { it.copy(appsTask = Task.Running(str(R.string.app_working, app.label))) }
+                val message = adbLock.withLock {
+                    requireBackup(c)
+                    val host = c.info.host
+                    val ours = prefs.disabledBy(host).toMutableSet()
+                    val msg = when (action) {
+                        AppAction.UNINSTALL -> {
+                            if (app.system) throw UserMessage(R.string.err_cant_uninstall_system, app.label)
+                            val out = sh(c, "pm uninstall ${app.pkg}")
+                            if (!out.contains("Success")) throw UserMessage(R.string.err_uninstall, app.label, out.take(120))
+                            str(R.string.app_uninstalled, app.label)
+                        }
+                        AppAction.DISABLE -> {
+                            if (app.protected) throw UserMessage(R.string.err_cant_disable, app.label)
+                            val mine = mutableSetOf<String>()
+                            disable(c, app.pkg, mine)
+                            // Fica junto com a limpeza: "Reativar apps desativados" desfaz.
+                            prefs.setCleanedBy(host, prefs.cleanedBy(host) + mine)
+                            str(R.string.app_disabled, app.label)
+                        }
+                        AppAction.ENABLE -> {
+                            enable(c, app.pkg, ours)
+                            prefs.setCleanedBy(host, prefs.cleanedBy(host) - app.pkg)
+                            str(R.string.app_enabled, app.label)
+                        }
+                        else -> ""
+                    }
+                    prefs.setDisabledBy(host, ours)
+                    msg
+                }
+                // Atualiza so este app na lista (sem ler a TV toda de novo).
+                _state.update {
+                    val apps = when (action) {
+                        AppAction.UNINSTALL -> it.apps?.filter { a -> a.pkg != app.pkg }
+                        AppAction.DISABLE -> it.apps?.map { a -> if (a.pkg == app.pkg) a.copy(enabled = false) else a }
+                        AppAction.ENABLE -> it.apps?.map { a -> if (a.pkg == app.pkg) a.copy(enabled = true) else a }
+                        else -> it.apps
+                    }
+                    it.copy(
+                        apps = apps, appsTask = Task.Done(message),
+                        installedPkgs = apps.orEmpty().filter { a -> a.enabled }.map { a -> a.pkg }.toSet(),
+                        clean = it.clean.copy(cleanedCount = prefs.cleanedBy(c.info.host).size)
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _state.update { it.copy(appsTask = Task.Failed(friendlyError(t))) }
+                markLostIfClosed(t)
+            }
+        }
+    }
+
+    /** Abre um app na TV pelo icone de TV ou de celular (um comando so, sem o monkey quando der). */
+    private suspend fun launchOnTv(c: TvClient, pkg: String): Boolean {
+        val out = runCatching {
+            c.shell(
+                "a=\$(cmd package resolve-activity --brief -a android.intent.action.MAIN " +
+                    "-c android.intent.category.LEANBACK_LAUNCHER $pkg 2>/dev/null | tail -1); " +
+                    "case \"\$a\" in */*) am start -n \"\$a\";; *) monkey -p $pkg -c android.intent.category.LAUNCHER 1;; esac"
+            ).allOutput
+        }.getOrDefault("Error")
+        return !out.contains("No activities found", true) && !out.contains("aborted", true) && !out.contains("Error", true)
+    }
+
+    // ---------- Controle ----------
+
+    private var keyHelper: KeyHelper? = null
+    private var keyHelperJob: Job? = null
+    /** Fila das teclas: uma por vez, na ordem, sem travar a tela. */
+    private val keys = Channel<Int>(capacity = 32)
+
+    private val keyWorker = viewModelScope.launch(Dispatchers.IO) {
+        for (code in keys) {
+            val c = client ?: continue
+            if (keyHelper?.press(code) == true) continue
+            if (keyHelper != null) {
+                keyHelper = null
+                _state.update { it.copy(fastRemote = false) }
+            }
+            val failed = runCatching { c.shell("input keyevent $code") }.exceptionOrNull()
+            if (failed != null) withContext(Dispatchers.Main) { markLostIfClosed(failed) }
+        }
+    }
+
+    /** Aperta uma tecla do controle na TV. */
+    fun sendKey(code: Int) {
+        if (client == null) return
+        keys.trySend(code)
+    }
+
+    /** Liga o controle rapido (KeyServer na TV). Sem ele, o controle continua pelo "input keyevent". */
+    private fun startKeyHelper() {
+        val c = client ?: return
+        if (keyHelper?.isAlive == true || keyHelperJob?.isActive == true) return
+        keyHelperJob = viewModelScope.launch(Dispatchers.IO) {
+            val helper = runCatching { KeyHelper.start(context, c) }
+                .onFailure { log("⚠ keys: ${it.message}") }.getOrNull()
+            if (helper != null && client === c) {
+                keyHelper = helper
+                _state.update { it.copy(fastRemote = true) }
+                log(str(R.string.log_fast_remote))
+            } else {
+                helper?.close()
+            }
+        }
+    }
+
+    private fun stopKeyHelper() {
+        keyHelperJob?.cancel()
+        keyHelperJob = null
+        val h = keyHelper
+        keyHelper = null
+        _state.update { it.copy(fastRemote = false) }
+        if (h != null) viewModelScope.launch(Dispatchers.IO) { h.close() }
+    }
+
+    /** Digita na TV o texto escrito no celular. */
+    fun sendText(text: String) {
+        val c = client ?: return
+        val cmd = RemoteKey.textCommand(text) ?: return
+        viewModelScope.launch {
+            runCatching { c.shell(cmd) }.onFailure { markLostIfClosed(it) }
+        }
+    }
+
+    /** App que o CH abre: o escolhido, senao o app de TV ao vivo da marca (ex.: com.tcl.tv). */
+    fun chTarget(state: UiState = _state.value): String? = state.chApp ?: LiveTv.find(state.installedPkgs)
+
+    /** Botao CH: abre o app escolhido ou volta para a TV ao vivo. */
+    fun pressCh() {
+        val app = chTarget()
+        if (app != null) openApp(app) else sendKey(RemoteKey.TV)
+    }
+
+    /** Segurar o CH: escolhe o app dele (null = TV ao vivo, o padrao). */
+    fun setChApp(pkg: String?) {
+        val host = _state.value.connected?.host ?: return
+        prefs.setChApp(host, pkg)
+        _state.update { it.copy(chApp = pkg) }
+    }
+
+    /** Bloco da central ou atalho do controle: abre direto no Controle (conecta se precisar). */
+    fun openRemote() {
+        when (_state.value.conn) {
+            is ConnState.Connected -> selectTab(TvTab.REMOTE)
+            ConnState.Connecting -> pendingRemote = true
+            else -> {
+                val last = prefs.lastHost
+                if (autoConnecting) pendingRemote = true
+                else if (last.isNotBlank() && prefs.savedTvs().any { it.host == last }) {
+                    pendingRemote = true
+                    connect(last)
+                }
+            }
+        }
+    }
+
+    fun openApp(pkg: String) {
+        val c = client ?: return
+        if (!CleanPlanner.isValidPackage(pkg)) return
+        viewModelScope.launch {
+            runCatching {
+                if (pkg in Shortcuts.FIXED_PACKAGES && pkg != "com.android.vending") {
+                    // Configuracoes: o app delas nem sempre tem icone; abre pela acao do Android.
+                    val out = c.shell("am start -a android.settings.SETTINGS 2>&1").allOutput
+                    if (out.contains("Error", true) || out.contains("unable", true)) sendKey(RemoteKey.SETTINGS)
+                } else if (!launchOnTv(c, pkg)) {
+                    // Sem icone de TV: tenta o icone comum.
+                    c.shell("monkey -p $pkg -c android.intent.category.LAUNCHER 1")
+                }
+            }.onFailure { markLostIfClosed(it) }
+        }
+    }
+
+    // ---------- Layouts ----------
+
+    fun loadLayouts() {
+        viewModelScope.launch { fetchLayouts() }
+    }
+
+    private suspend fun fetchLayouts(): List<LayoutItem> {
+        val list = LayoutCatalog.load(context).map { item ->
+            if (item.pkg != null) item else item.copy(pkg = prefs.layoutPkg(item.id))
+        }
+        _state.update { it.copy(layouts = list) }
+        return list
+    }
+
+    /**
+     * Aba Layouts: carrega a lista, ve o que ja esta instalado na TV e procura
+     * versao nova so dos instalados (o botao Atualizar so aparece quando tem).
+     */
+    private fun refreshLayouts() {
+        val c = client ?: return
+        viewModelScope.launch {
+            val layouts = _state.value.layouts ?: fetchLayouts()
+            val installed = runCatching { Launchers.parsePackages(c.shell("pm list packages -e").output) }.getOrNull() ?: return@launch
+            _state.update { it.copy(installedPkgs = installed) }
+            val mine = layouts.filter { it.pkg != null && it.pkg in installed }
+            if (mine.isEmpty()) return@launch
+            // Versao instalada de cada layout, num comando so.
+            val cmd = mine.joinToString(" ") { it.pkg!! }.let { pkgs ->
+                "for p in $pkgs; do v=\$(dumpsys package \$p | grep -m1 versionName); echo \"\$p \${v#*=}\"; done"
+            }
+            val versions = runCatching { c.shell(cmd).output }.getOrDefault("").lines().mapNotNull { line ->
+                val parts = line.trim().split(' ', limit = 2)
+                if (parts.size == 2 && parts[1].isNotBlank()) parts[0] to parts[1].trim() else null
+            }.toMap()
+            val abis = runCatching { c.abis() }.getOrDefault(emptyList())
+            val updates = HashMap<String, String>()
+            for (item in mine) {
+                val have = versions[item.pkg] ?: continue
+                val latest = LayoutCatalog.latestVersion(item, abis) ?: continue
+                if (LayoutCatalog.isNewer(latest, have)) updates[item.id] = latest.removePrefix("v")
+            }
+            _state.update { it.copy(layoutUpdates = updates) }
+        }
+    }
+
+    /**
+     * Instala o layout (ou atualiza) e ja deixa como tela inicial, com a mesma
+     * troca segura do resto do app (confere e desfaz se o Home nao cair nele).
+     */
+    fun installLayout(item: LayoutItem) {
+        val c = client ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(layoutBusy = item.id, layoutTask = Task.Running(str(R.string.layout_downloading, item.name))) }
+            try {
+                val abis = runCatching { adbLock.withLock { c.abis() } }.getOrDefault(emptyList())
+                val picked = ApkSource.fromUrl(item.source).copy(assetHint = item.apk)
+                val file = ApkSource.materialize(context, picked, abis, onResolved = { asset ->
+                    log("GitHub: ${asset.tag} → ${asset.name}")
+                }) { p ->
+                    _state.update { it.copy(layoutTask = Task.Running(str(R.string.layout_downloading, item.name), p)) }
+                }
+                _state.update { it.copy(layoutTask = Task.Running(str(R.string.layout_installing, item.name))) }
+                log("adb install -r ${item.name}")
+                val result = adbLock.withLock {
+                    requireBackup(c)
+                    installWithFixes(c, file)
+                }
+                ApkSource.cleanup(context)
+                if (result is InstallResult.Failure) {
+                    val reason = result.reason.trim().ifBlank { str(R.string.unknown_error) }
+                    log("⚠ $reason")
+                    throw UserMessage(R.string.layout_failed, item.name, explainInstallError(reason))
+                }
+                val pkg = file.packageName ?: item.pkg ?: throw UserMessage(R.string.layout_no_home, item.name)
+                adbLock.withLock { verifyInstalled(c, pkg) }
+                prefs.setInstalledLayouts(c.info.host, prefs.installedLayouts(c.info.host) + pkg)
+                applyLayout(c, item, pkg)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                ApkSource.cleanup(context)
+                _state.update { it.copy(layoutBusy = null, layoutTask = Task.Failed(friendlyError(t))) }
+                markLostIfClosed(t)
+            }
+        }
+    }
+
+    /** Layout ja instalado: so troca a tela inicial para ele. */
+    fun useLayout(item: LayoutItem, pkg: String) {
+        val c = client ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(layoutBusy = item.id, layoutTask = Task.Running(str(R.string.setting_home, item.name))) }
+            try {
+                applyLayout(c, item, pkg)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _state.update { it.copy(layoutBusy = null, layoutTask = Task.Failed(friendlyError(t))) }
+                markLostIfClosed(t)
+            }
+        }
+    }
+
+    private suspend fun applyLayout(c: TvClient, item: LayoutItem, pkg: String) {
+        if (item.pkg == null) {
+            prefs.setLayoutPkg(item.id, pkg)
+            _state.update { s -> s.copy(layouts = s.layouts?.map { if (it.id == item.id) it.copy(pkg = pkg) else it }) }
+        }
+        _state.update { it.copy(layoutTask = Task.Running(str(R.string.setting_home, item.name))) }
+        val list = adbLock.withLock { readLaunchers(c) }
+        _state.update { it.copy(launchers = list.items, wraithPresent = list.wraithPresent, wraithDisabled = list.wraithDisabled, currentHome = list.home) }
+        val target = list.items.firstOrNull { it.packageName == pkg }?.copy(label = item.name)
+            ?: LauncherItem(pkg, null, item.name, LauncherItem.Kind.NEW, true)
+        val outcome = adbLock.withLock { handover(c, target) }
+        val after = adbLock.withLock { readLaunchers(c) }
+        val installed = runCatching { Launchers.parsePackages(c.shell("pm list packages -e").output) }.getOrDefault(_state.value.installedPkgs)
+        _state.update {
+            it.copy(
+                launchers = after.items, wraithPresent = after.wraithPresent, wraithDisabled = after.wraithDisabled,
+                currentHome = after.home, installedPkgs = installed, layoutBusy = null,
+                layoutTask = outcome, layoutUpdates = it.layoutUpdates - item.id
+            )
+        }
+    }
+
+    /** "Voltar ao padrao" da aba Layouts: a tela inicial de fabrica volta. */
+    fun restoreHomeFromLayouts() {
+        restore()
+    }
 
     // ---------- Atualizacao do proprio app ----------
 
@@ -1230,6 +2399,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun lastOctet(host: String): Int = host.substringAfterLast('.').toIntOrNull() ?: 0
 
     override fun onCleared() {
+        TvConnectionService.stop(context)
         scanJob?.cancel()
         disconnectSilently()
         super.onCleared()

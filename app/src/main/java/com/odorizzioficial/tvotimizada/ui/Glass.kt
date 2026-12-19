@@ -228,7 +228,9 @@ fun Pill(text: String, color: Color) {
             .padding(horizontal = 10.dp, vertical = 3.dp),
         color = color,
         style = MaterialTheme.typography.bodySmall,
-        fontWeight = FontWeight.SemiBold
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        softWrap = false
     )
 }
 

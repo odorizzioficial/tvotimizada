@@ -38,7 +38,7 @@ object GithubApk {
      * Acha o APK do release (o da tag do link ou o mais recente que tenha APK).
      * [abis] = processadores aceitos pela TV, do preferido para o menos (ex.: arm64_v8a, armeabi_v7a).
      */
-    fun resolve(client: OkHttpClient, url: String, abis: List<String>): GithubAsset {
+    fun resolve(client: OkHttpClient, url: String, abis: List<String>, nameHint: String? = null): GithubAsset {
         val m = REPO.matchEntire(url.substringBefore('?').substringBefore('#'))
             ?: throw UserMessage(R.string.err_github_no_apk)
         val owner = m.groupValues[1]
@@ -64,7 +64,12 @@ object GithubApk {
                 val size = a["size"]?.jsonPrimitive?.longOrNull ?: -1L
                 if (EXTENSIONS.none { name.lowercase().endsWith(it) }) null else GithubAsset(name, link, size, tagName)
             }
-            pick(assets, abis)?.let { return it }
+            // Layout que publica varios APKs: fica so com os do nome indicado (se existirem).
+            // "!palavra" = pula os APKs com essa palavra (ex.: o instalador de celular de um projeto).
+            val hint = nameHint?.trim().orEmpty()
+            val usable = if (hint.startsWith("!")) assets.filterNot { it.name.contains(hint.drop(1), ignoreCase = true) } else assets
+            val hinted = hint.takeIf { it.isNotEmpty() && !it.startsWith("!") }?.let { h -> usable.filter { it.name.contains(h, ignoreCase = true) } }
+            pick(hinted?.takeIf { it.isNotEmpty() } ?: usable, abis)?.let { return it }
         }
         throw UserMessage(R.string.err_github_no_apk)
     }

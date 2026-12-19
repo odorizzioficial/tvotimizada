@@ -1,0 +1,27 @@
+TV Otimizada
+Copyright 2026 odorizzioficial. Licensed under the MIT License.
+
+This product includes work from:
+
+cleanyourtv (https://github.com/Gathin23/cleanyourtv), MIT License, Copyright (c) 2026 Gathin.
+  The per-model lists in app/src/main/assets/debloat_lists.json, generated from
+  examples/*/debloat.txt by scripts/gen_debloat.py.
+
+TidyTV (https://github.com/jolan94/tidytv), MIT License, Copyright (c) 2026 Winkle Studios and the
+tidytv contributors.
+  The list parsing, model matching, grouping and protected-app rules ported to
+  app/src/main/java/.../adb/Debloat.kt and scripts/gen_debloat.py; most names in AppLabels.kt;
+  the safe home-screen handover order.
+
+dadb (https://github.com/mobile-dev-inc/dadb), Apache License 2.0.
+libadb-android (https://github.com/MuntashirAkon/libadb-android), Apache License 2.0.
+
+Layout previews (shown in the Layouts tab):
+  data/previews/aura-tv.jpg and app/src/main/assets/previews/aura-tv.jpg: screenshot from
+  Aura TV (https://github.com/cookedzera/aura-tv), MIT License.
+  data/previews/free-my-tv.jpg and app/src/main/assets/previews/free-my-tv.jpg: screenshot from
+  Free My TV (https://github.com/simbasjungles/free-my-tv), MIT License.
+  data/previews/aerial.jpg and app/src/main/assets/previews/aerial.jpg: screenshot from
+  Aerial (https://github.com/pengchujin/aerial-tv), MIT License.
+  Other previews are loaded at run time from each project's own GitHub repository and are not
+  included in this app.

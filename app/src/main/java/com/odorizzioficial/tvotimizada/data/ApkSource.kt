@@ -18,7 +18,14 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 
 /** APK escolhido pela pessoa (arquivo do aparelho ou link). */
-data class PickedApk(val name: String, val sizeBytes: Long, val uri: Uri? = null, val url: String? = null) {
+data class PickedApk(
+    val name: String,
+    val sizeBytes: Long,
+    val uri: Uri? = null,
+    val url: String? = null,
+    /** Parte do nome do APK no release do GitHub, quando o projeto publica varios. */
+    val assetHint: String? = null
+) {
     /** .apks / .xapk / .apkm: APK dividido em varias partes. */
     val isBundle: Boolean
         get() = name.substringAfterLast('.', "").lowercase() in setOf("apks", "xapk", "apkm")
@@ -97,14 +104,14 @@ object ApkSource {
                     apk.url != null -> {
                         // Link do repositorio (sem ser do .apk): acha o APK no release sozinho.
                         val link = if (GithubApk.isRepoLink(apk.url)) {
-                            GithubApk.resolve(client, apk.url, abis).also(onResolved).url
+                            GithubApk.resolve(client, apk.url, abis, apk.assetHint).also(onResolved).url
                         } else apk.url
                         // Se o link abrir uma pagina (ex.: link encurtado que leva ao
                         // GitHub), descobre o endereco final e procura o APK la.
                         val page = fetch(link, download, onProgress)
                         if (page != null) {
                             if (!GithubApk.isRepoLink(page)) throw UserMessage(R.string.err_link_is_page)
-                            val asset = GithubApk.resolve(client, page, abis).also(onResolved)
+                            val asset = GithubApk.resolve(client, page, abis, apk.assetHint).also(onResolved)
                             if (fetch(asset.url, download, onProgress) != null) throw UserMessage(R.string.err_link_is_page)
                         }
                     }

@@ -55,6 +55,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.odorizzioficial.tvotimizada.R
 import com.odorizzioficial.tvotimizada.data.LocaleHelper
+import com.odorizzioficial.tvotimizada.data.RemoteShortcuts
+import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SettingsRemote
 import com.odorizzioficial.tvotimizada.ui.theme.Amber
 import com.odorizzioficial.tvotimizada.ui.theme.Coral
 import com.odorizzioficial.tvotimizada.ui.theme.Cyan
@@ -68,6 +72,7 @@ import com.odorizzioficial.tvotimizada.ui.theme.TextMid
 fun SettingsScreen(
     vm: MainViewModel,
     onBack: () -> Unit,
+    onOpenPermissions: () -> Unit,
     onLanguageChanged: (String) -> Unit
 ) {
     val state by vm.state.collectAsState()
@@ -103,6 +108,22 @@ fun SettingsScreen(
                 ) { LanguageOptions(onLanguageChanged) }
 
                 MenuCard(
+                    icon = Icons.Rounded.SettingsRemote,
+                    title = stringResource(R.string.remote_settings_title),
+                    subtitle = stringResource(R.string.remote_settings_sub),
+                    expanded = open == "remote",
+                    onToggle = { toggle("remote") }
+                ) { RemoteShortcutOptions() }
+
+                MenuCard(
+                    icon = Icons.Rounded.Security,
+                    title = stringResource(R.string.perm_title),
+                    subtitle = stringResource(R.string.perm_settings_sub),
+                    expanded = false,
+                    onToggle = onOpenPermissions
+                ) { }
+
+                MenuCard(
                     icon = Icons.Rounded.SystemUpdate,
                     title = stringResource(R.string.updates),
                     subtitle = state.update?.let { stringResource(R.string.update_available, it.version) }
@@ -122,6 +143,51 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+/** Controle: bloco na central de blocos e atalho na tela inicial. */
+@Composable
+private fun RemoteShortcutOptions() {
+    val context = LocalContext.current
+    var tileAdded by remember { mutableStateOf(RemoteShortcuts.tileAdded(context)) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val tileOk = stringResource(R.string.remote_tile_added)
+    val tileNo = stringResource(R.string.remote_tile_failed)
+    val pinOk = stringResource(R.string.remote_pin_done)
+    val pinNo = stringResource(R.string.remote_pin_failed)
+
+    Text(stringResource(R.string.remote_settings_desc), color = TextMid, style = MaterialTheme.typography.bodyMedium)
+    Spacer(Modifier.height(12.dp))
+    if (RemoteShortcuts.isTv(context)) {
+        Text(stringResource(R.string.remote_settings_tv), color = TextLow, style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    if (RemoteShortcuts.canRequestTile(context)) {
+        GlassButton(
+            stringResource(if (tileAdded) R.string.remote_tile_again else R.string.remote_tile_add),
+            {
+                RemoteShortcuts.requestTile(context) { ok ->
+                    tileAdded = ok
+                    message = if (ok) tileOk else tileNo
+                }
+            },
+            icon = Icons.Rounded.SettingsRemote, style = ButtonStyle.Primary, modifier = Modifier.fillMaxWidth()
+        )
+    } else {
+        Text(stringResource(R.string.remote_tile_manual), color = TextMid, style = MaterialTheme.typography.bodySmall)
+    }
+    Spacer(Modifier.height(10.dp))
+    GlassButton(
+        stringResource(R.string.remote_pin_add),
+        { message = if (RemoteShortcuts.pinShortcut(context)) pinOk else pinNo },
+        icon = Icons.Rounded.AddToHomeScreen, modifier = Modifier.fillMaxWidth()
+    )
+    message?.let {
+        Spacer(Modifier.height(10.dp))
+        Text(it, color = Mint, style = MaterialTheme.typography.bodySmall)
+    }
+    Spacer(Modifier.height(10.dp))
+    Text(stringResource(R.string.remote_settings_bg), color = TextLow, style = MaterialTheme.typography.bodySmall)
 }
 
 /** Cartao que abre e fecha ao tocar (com o controle da TV tambem). */

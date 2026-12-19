@@ -89,6 +89,17 @@ class TvClient private constructor(
         io { it.shell(command) }
     }
 
+    /** Abre um canal ADB direto (ex.: "exec:..."), para programas que ficam rodando. */
+    suspend fun openStream(destination: String): dadb.AdbStream = withContext(Dispatchers.IO) {
+        io { it.open(destination) }
+    }
+
+    /** Envia um arquivo do celular para a TV. */
+    suspend fun pushFile(file: File, remote: String) = withContext(Dispatchers.IO) {
+        val result = io { d -> d.push(file.source(), remote, REGULAR_FILE_0644, System.currentTimeMillis()) }
+        if (result is SyncResult.Failure) throw UserMessage(R.string.err_push, result.reason)
+    }
+
     /** Confere se a TV ainda responde (refaz a conexao se precisar). */
     suspend fun ping(): Boolean = withContext(Dispatchers.IO) {
         runCatching { io { it.shell("echo ok") }.output.contains("ok") }.getOrDefault(false)

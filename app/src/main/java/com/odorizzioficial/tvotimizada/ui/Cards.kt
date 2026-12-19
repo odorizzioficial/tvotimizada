@@ -99,45 +99,9 @@ import com.odorizzioficial.tvotimizada.ui.theme.TextLow
 import com.odorizzioficial.tvotimizada.ui.theme.TextMid
 import com.odorizzioficial.tvotimizada.ui.theme.Violet
 
-@Composable
-fun HomeScreen(vm: MainViewModel, onOpenSettings: () -> Unit) {
-    val state by vm.state.collectAsState()
-
-    GlassBackground {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Column(
-                Modifier
-                    .widthIn(max = 760.dp)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Header(state, onOpenSettings)
-                (state.conn as? ConnState.Lost)?.let { lost -> LostBanner(vm, lost.message) }
-                state.update?.let { UpdateCard(vm, it.version, it.notes) }
-                ConnectCard(vm, state)
-                BackupCard(vm, state)
-                InstallCard(vm, state)
-                LauncherCard(vm, state)
-                if (state.log.isNotEmpty()) LogCard(vm, state.log)
-                Text(
-                    stringResource(R.string.made_by),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    color = TextLow,
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-            }
-        }
-    }
-}
-
 /** Aviso laranja no topo quando a conexao com a TV cai. */
 @Composable
-private fun LostBanner(vm: MainViewModel, message: String) {
+internal fun LostBanner(vm: MainViewModel, message: String) {
     GlassCard(tint = Amber) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.LinkOff, null, tint = Amber)
@@ -149,30 +113,6 @@ private fun LostBanner(vm: MainViewModel, message: String) {
             stringResource(R.string.reconnect), vm::reconnect,
             icon = Icons.Rounded.Link, style = ButtonStyle.Primary, modifier = Modifier.fillMaxWidth()
         )
-    }
-}
-
-@Composable
-private fun Header(state: UiState, onOpenSettings: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, color = TextHigh)
-            Text(
-                stringResource(R.string.tagline),
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextMid
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        // Engrenagem: idioma, atualizacoes, sobre, privacidade.
-        Box {
-            GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onOpenSettings)
-            if (state.update != null) {
-                Box(
-                    Modifier.align(Alignment.TopEnd).size(12.dp).clip(RoundedCornerShape(50)).background(Amber)
-                )
-            }
-        }
     }
 }
 
@@ -244,10 +184,10 @@ fun UpdateCard(vm: MainViewModel, version: String, notes: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ConnectCard(vm: MainViewModel, state: UiState) {
+internal fun ConnectCard(vm: MainViewModel, state: UiState) {
     var showHelp by rememberSaveable { mutableStateOf(false) }
     GlassCard {
-        StepHeader(stringResource(R.string.step_n, 1), stringResource(R.string.connect_title), Icons.Rounded.Tv)
+        StepHeader("", stringResource(R.string.add_tv_title), Icons.Rounded.Tv)
         Spacer(Modifier.height(14.dp))
 
         when (val c = state.conn) {
@@ -365,7 +305,7 @@ private fun ConnectCard(vm: MainViewModel, state: UiState) {
  * TV mostra. So precisa uma vez; depois o app conecta sozinho.
  */
 @Composable
-private fun PairingSection(vm: MainViewModel, state: UiState) {
+internal fun PairingSection(vm: MainViewModel, state: UiState) {
     val form = state.pairing
     Spacer(Modifier.height(10.dp))
     Row(
@@ -411,7 +351,7 @@ private fun PairingSection(vm: MainViewModel, state: UiState) {
 }
 
 @Composable
-private fun HelpLine(n: String, text: String) {
+internal fun HelpLine(n: String, text: String) {
     Row {
         Text("$n.", color = Cyan, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(22.dp))
         Text(text, color = TextMid, style = MaterialTheme.typography.bodyMedium)
@@ -421,7 +361,7 @@ private fun HelpLine(n: String, text: String) {
 // ---------------- Backup ----------------
 
 @Composable
-private fun BackupCard(vm: MainViewModel, state: UiState) {
+internal fun BackupCard(vm: MainViewModel, state: UiState) {
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportBackup(uri)
     }
@@ -577,7 +517,7 @@ private fun BackupCard(vm: MainViewModel, state: UiState) {
 }
 
 @Composable
-private fun PlanLine(title: String, packages: List<String>, label: (String) -> String = { Launchers.labelFor(it) }) {
+internal fun PlanLine(title: String, packages: List<String>, label: (String) -> String = { Launchers.labelFor(it) }) {
     if (packages.isEmpty()) return
     Column {
         Text("• $title: ${packages.size}", color = TextHigh, style = MaterialTheme.typography.bodyMedium)
@@ -592,14 +532,14 @@ private fun PlanLine(title: String, packages: List<String>, label: (String) -> S
 // ---------------- 2. Instalar APK ----------------
 
 @Composable
-private fun InstallCard(vm: MainViewModel, state: UiState) {
+internal fun InstallCard(vm: MainViewModel, state: UiState) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.pickApk(uri)
     }
     var pickerMissing by remember { mutableStateOf(false) }
 
     GlassCard {
-        StepHeader(stringResource(R.string.step_n, 2), stringResource(R.string.install_title), Icons.Rounded.InstallMobile)
+        StepHeader("", stringResource(R.string.install_title), Icons.Rounded.InstallMobile)
         Spacer(Modifier.height(14.dp))
         Text(
             stringResource(R.string.install_intro),
@@ -696,12 +636,12 @@ private fun InstallCard(vm: MainViewModel, state: UiState) {
 // ---------------- 3. Tela inicial ----------------
 
 @Composable
-private fun LauncherCard(vm: MainViewModel, state: UiState) {
+internal fun LauncherCard(vm: MainViewModel, state: UiState) {
     GlassCard {
-        StepHeader(stringResource(R.string.step_n, 3), stringResource(R.string.launcher_title), Icons.Rounded.Home)
+        StepHeader("", stringResource(R.string.installed_homes_title), Icons.Rounded.Home)
         Spacer(Modifier.height(14.dp))
         Text(
-            stringResource(R.string.launcher_intro),
+            stringResource(R.string.installed_homes_intro),
             color = TextMid, style = MaterialTheme.typography.bodyMedium
         )
 
@@ -729,30 +669,16 @@ private fun LauncherCard(vm: MainViewModel, state: UiState) {
 
         TaskStatus(state.launcherTask)
 
-        Spacer(Modifier.height(16.dp))
-        GlassButton(
-            stringResource(R.string.original_home), vm::restore, icon = Icons.Rounded.Restore,
-            style = ButtonStyle.Danger, enabled = !state.busy, modifier = Modifier.fillMaxWidth()
-        )
-        Text(
-            stringResource(R.string.original_home_desc), color = TextLow, style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp)
-        )
         Spacer(Modifier.height(12.dp))
         GlassButton(
             stringResource(R.string.refresh_list), vm::refreshLaunchers, icon = Icons.Rounded.Refresh,
-            enabled = !state.busy, height = 46.dp, modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(10.dp))
-        GlassButton(
-            stringResource(R.string.reboot_tv), vm::rebootTv, icon = Icons.Rounded.RestartAlt,
             enabled = !state.busy, height = 46.dp, modifier = Modifier.fillMaxWidth()
         )
     }
 }
 
 @Composable
-private fun LauncherRow(vm: MainViewModel, item: LauncherItem, busy: Boolean) {
+internal fun LauncherRow(vm: MainViewModel, item: LauncherItem, busy: Boolean) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f)).padding(14.dp)
     ) {
@@ -797,7 +723,7 @@ private fun LauncherRow(vm: MainViewModel, item: LauncherItem, busy: Boolean) {
 // ---------------- Registro ----------------
 
 @Composable
-private fun LogCard(vm: MainViewModel, lines: List<String>) {
+internal fun LogCard(vm: MainViewModel, lines: List<String>) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val copiedText = stringResource(R.string.copied)
@@ -851,7 +777,7 @@ private fun LogCard(vm: MainViewModel, lines: List<String>) {
  * Abre o app do Claude com o relatorio pronto para enviar. Se o Claude nao
  * estiver instalado, mostra a lista normal de compartilhar.
  */
-private fun shareReport(context: Context, text: String, title: String) {
+internal fun shareReport(context: Context, text: String, title: String) {
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
         .putExtra(Intent.EXTRA_TEXT, text)
@@ -867,7 +793,7 @@ private fun shareReport(context: Context, text: String, title: String) {
 // ---------------- Apoio ----------------
 
 @Composable
-private fun GlassTextField(
+internal fun GlassTextField(
     value: String,
     onChange: (String) -> Unit,
     label: String,
@@ -901,7 +827,7 @@ private fun GlassTextField(
     )
 }
 
-private fun formatSize(bytes: Long): String {
+internal fun formatSize(bytes: Long): String {
     val mb = bytes / (1024.0 * 1024.0)
     return if (mb >= 1) String.format(java.util.Locale.US, "%.1f MB", mb) else "${bytes / 1024} KB"
 }

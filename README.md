@@ -24,35 +24,53 @@
 
 ## ✨ O que ele faz
 
-O TV Otimizada faz pelo celular tudo o que antes precisava de Termux ou computador com comandos `adb`, só que com botões.
+O TV Otimizada faz pelo celular tudo o que antes precisava de Termux ou computador com comandos `adb`, só que com botões. Você adiciona a TV uma vez e, depois, entra nela com um toque. Lá dentro, um **menu flutuante** leva às cinco partes do app:
+
+### 🏠 Início
+- 📺 **Sua TV em destaque**: nome, marca, modelo e Android, com o **IP escondido** (toque no olho para ver)
+- 📊 **Armazenamento, memória, processador e rede** atualizando ao vivo
+- ⚡ **Fechar apps** abertos (libera memória) e **Limpar cache** (libera espaço): veja a lista, arraste um app para fechar ou limpe tudo de uma vez
+- 🧹 **Modo Limpar**: desliga anúncios, rastreamento e apps inúteis que vieram na TV, limpa o cache e fecha o que roda escondido. Usa listas **testadas em 570 modelos de TV**, já vem tudo marcado e você só desmarca o que usa
+
+### 📱 Apps
+- Todos os apps da TV, **inclusive os do sistema**, com busca e filtros
+- **Instalar app** pelo APK do celular ou por link (até o link normal de um projeto no GitHub)
+- **Abrir**, **parar**, **desinstalar** e **desativar/reativar**. Apps que a TV precisa ficam **protegidos** 🔒
+
+### 🎮 Controle
+- **Controle remoto completo e rápido** ⚡: as teclas chegam na hora (o app deixa um pequeno ajudante rodando na TV enquanto o controle está aberto, sem instalar nada)
+- Segure as setas e o volume para repetir, como no controle de verdade
+- Botão **CH** volta para a TV ao vivo; segure 3 segundos para ele abrir outro app
+- **Fechar apps** e **Limpar cache** direto no controle
+- Atalhos dos apps com o mesmo nome que aparece na TV
+- **Bloco "Controle TV" na central** e atalho na tela inicial: abre o controle sem abrir o app
+- **Digite na TV** com o teclado do celular e **abra os apps** direto, com **atalhos que você escolhe** entre os apps da TV
+
+### 🎨 Layouts
+- **Carrossel com a prévia** de cada tela inicial pronta (Aura TV, Flow Launcher, Aerial, Arc, Veil, GlassOS, FastHomeTV, GenTV, tvOS Launcher, Projectivy e outras)
+- Um toque **baixa, instala e já troca a tela**. Se o Home não abrir o layout novo, **desfaz tudo sozinho**
+- Layouts novos aparecem sozinhos (vêm de [`data/layouts.json`](data/layouts.json)), sem atualizar o app
+
+### ↩️ Restaurar
+- **Voltar à tela inicial de fábrica** com um toque
+- **Reativar** todos os apps que o app desativou
+- **Backup automático** da TV antes de qualquer mudança, com **restaurar como estava**
+- Telas iniciais instaladas, reiniciar a TV e o registro de tudo que o app fez
 
 ### 📶 Conexão
-- 🔍 **Acha a TV sozinho** na rede Wi-Fi, mostrando o nome dela
-- 🔌 Conecta pela **porta 5555** (Depuração USB / de rede)
-- 🔐 Conecta pela **Depuração sem fio com código** (Android 11+, como o Google TV Streamer): pareia uma vez e depois conecta sozinho
-- 🔁 **Reconecta sozinho** se a TV dormir ou o Wi-Fi oscilar, e avisa em laranja quando precisar reconectar
-
-### 📲 Instalar apps
-- 📁 Escolha o **APK no celular** ou **cole o link**
-- 🐙 Aceita até o **link normal de um projeto no GitHub**: o app acha o APK no último release sozinho
-- 🧩 Instala **APK dividido** (`.apks`, `.xapk` e `.apkm`) e escolhe as partes certas para o processador da TV
-- 🛠️ Corrige sozinho os erros mais comuns: **pouco espaço** e **verificação do Google** recusando o APK
-- ⚡ **Libera o app em segundo plano** automaticamente (TCL, Xiaomi e outras marcas)
-- ▶️ Botão **Abrir na TV** para conferir na hora
-
-### 🏠 Trocar a tela inicial
-- Funciona com **Aura, Free My TV, Projectivy, tvOS Launcher, FLauncher** e outros
-- ✅ **Confere de verdade**: aperta o Home da TV e vê se abriu o launcher novo. Se não abriu, **desfaz tudo sozinho**
-- 🧠 Resolve sozinho a tela **"Configurar Google TV"** que aparece em alguns modelos
-- ↩️ **Voltar à tela inicial de fábrica** com um toque
+- 🔍 **Acha a TV sozinho** na rede Wi-Fi e **lembra das suas TVs**: ao abrir, já entra na última
+- 🔌 Conecta pela **porta 5555** (Depuração USB / de rede) ou pela **Depuração sem fio com código** (Android 11+)
+- 🔁 **Reconecta sozinho** se a TV dormir ou o Wi-Fi oscilar
+- 📌 **Fica conectado em segundo plano** (notificação "Conectado à TV"), então o controle está pronto quando você volta
 
 ### 🛡️ Backup e segurança
 - 💾 **Backup automático da TV** antes de mexer em qualquer coisa: apps ativos e desativados, apps do sistema, tela inicial, perfis e configurações
 - 📂 Cópia salva no celular em `Download/TV Otimizada Backup/<nome da TV>`
 - ↩️ **Restaurar como estava**: mostra o que vai mudar e só aplica depois de você confirmar
-- 🔒 **Nunca desativa** o que deixa a TV sem funcionar (Configurações, sistema, Wi-Fi)
+- 🔒 **Nunca desativa** o que deixa a TV sem funcionar (Configurações, sistema, Wi-Fi, controle, entradas HDMI)
+- 🙅 **Nada é apagado** no Modo Limpar: os apps são só desativados e voltam com **Reativar apps desativados**
 
-### 🎨 E mais
+### ✨ E mais
 - 💎 Visual **liquid glass**, que funciona no **toque** e no **controle da TV** (o app também roda direto na TV)
 - 🌍 **Português, English e Español**, seguindo o idioma do aparelho ou escolhido em Configurações
 - 🔄 **Atualizações dentro do app** pelo GitHub, com aviso laranja quando sai versão nova
@@ -65,7 +83,7 @@ O TV Otimizada faz pelo celular tudo o que antes precisava de Termux ou computad
 1. **Na TV:** Configurações → Sistema → Sobre → clique várias vezes em **Versão do Android TV** até virar desenvolvedor.
 2. Em **Opções do desenvolvedor**, ligue a **Depuração USB** (ou a **Depuração sem fio**, se for o que a TV tiver).
 3. **No app:** toque em **Procurar TV** → **Conectar** → na TV, marque **Sempre permitir** e toque em **OK**.
-4. **Instale** o APK que quiser e, se for um launcher, toque em **Usar como tela inicial**.
+4. Pronto, você está dentro da TV: use o **menu flutuante** para ir ao **Início**, **Apps**, **Controle**, **Layouts** ou **Restaurar**.
 
 > O celular e a TV precisam estar no **mesmo Wi-Fi**. Redes de visitante e algumas redes de prédio ou empresa bloqueiam a conexão entre aparelhos.
 
@@ -86,7 +104,7 @@ O TV Otimizada faz pelo celular tudo o que antes precisava de Termux ou computad
 
 - **Sem conta, sem anúncios, sem rastreamento.** O app não coleta nem envia seus dados.
 - Tudo acontece na **sua rede de casa**, direto entre o celular e a TV. Nada passa por servidor.
-- A internet só é usada para **baixar os APKs que você escolher** e **procurar atualizações do app** no GitHub.
+- A internet só é usada para **baixar os APKs e layouts que você escolher**, **ler a lista de layouts** e **procurar atualizações do app** no GitHub.
 - Os backups ficam **só no seu celular**.
 - O relatório só sai do celular quando **você** toca em **Copiar** ou **Enviar para o Claude**.
 
@@ -96,7 +114,9 @@ O TV Otimizada faz pelo celular tudo o que antes precisava de Termux ou computad
 
 - **[dadb](https://github.com/mobile-dev-inc/dadb)** (Apache 2.0): ADB pela porta 5555
 - **[libadb-android](https://github.com/MuntashirAkon/libadb-android)** (Apache 2.0): pareamento e Depuração sem fio
-- **[TidyTV](https://github.com/jolan94/tidytv)** (MIT): ideias de segurança para trocar a tela inicial
+- **[cleanyourtv](https://github.com/Gathin23/cleanyourtv)** (MIT): as listas do Modo Limpar, cada uma testada numa TV de verdade
+- **[TidyTV](https://github.com/jolan94/tidytv)** (MIT): regras de segurança da limpeza (apps protegidos, escolha da lista do modelo) e da troca de tela inicial
+- **[Tellyscope](https://github.com/man15h/tellyscope)**: inspiração para o controle, a aba Apps e os números da TV (só as ideias, nenhum código)
 
 <p align="center">
   Feito com 💜 por <a href="https://www.youtube.com/@odorizzioficial"><b>@odorizzioficial</b></a> · grátis e open source (MIT)

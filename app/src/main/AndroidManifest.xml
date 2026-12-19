@@ -7,6 +7,13 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Ouvir os anuncios da rede (mDNS) para mostrar o nome das TVs na busca. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <!-- Fica conectado a TV em segundo plano (notificacao "Conectado a ..."). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Pede para o Android nao fechar o app em segundo plano (economia de bateria). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Atualizar o proprio app pelos releases do GitHub (o Android ainda pede confirmacao). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -42,9 +49,35 @@
             </intent-filter>
         </activity>
 
+        <!-- Abre direto no Controle (bloco da central, atalho e notificacao). -->
+        <activity
+            android:name=".ui.RemoteLaunchActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- Bloco "Controle TV" na central de blocos (Configuracoes rapidas). -->
+        <service
+            android:name=".data.RemoteTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_remote"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Resultado da instalacao da atualizacao, enviado pelo instalador do Android. -->
         <receiver
             android:name=".data.UpdateInstallReceiver"
             android:exported="false" />
+        <service
+            android:name=".data.TvConnectionService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice"
+            android:stopWithTask="false" />
     </application>
 </manifest>

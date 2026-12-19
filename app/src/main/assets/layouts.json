@@ -1,0 +1,203 @@
+{
+  "schema": 1,
+  "layouts": [
+    {
+      "id": "aura-tv",
+      "name": "Aura TV",
+      "about": {
+        "pt": "Visual moderno e limpo, com seus apps em destaque e sem anúncios.",
+        "en": "A clean, modern look with your apps up front and no ads.",
+        "es": "Un aspecto moderno y limpio, con tus apps al frente y sin anuncios."
+      },
+      "source": "https://github.com/cookedzera/aura-tv",
+      "color": "#7C3AED",
+      "preview": "aura-tv.jpg"
+    },
+    {
+      "id": "tvos-launcher",
+      "name": "tvOS Launcher",
+      "about": {
+        "pt": "Deixa a TV com cara de Apple TV: dock de apps e ícones grandes.",
+        "en": "Makes the TV look like an Apple TV: an app dock and big icons.",
+        "es": "Deja la TV con aspecto de Apple TV: dock de apps e íconos grandes."
+      },
+      "source": "https://github.com/techgenius1/tvOS-Launcher",
+      "color": "#0EA5E9",
+      "preview": "https://raw.githubusercontent.com/techgenius1/tvOS-Launcher/main/screenshots_en/Home.png"
+    },
+    {
+      "id": "free-my-tv",
+      "name": "Free My TV",
+      "about": {
+        "pt": "Tela inicial simples e sem anúncios, só com os seus apps.",
+        "en": "A simple home screen with no ads, just your apps.",
+        "es": "Pantalla de inicio simple y sin anuncios, solo con tus apps."
+      },
+      "source": "https://github.com/simbasjungles/free-my-tv",
+      "color": "#10B981",
+      "preview": "free-my-tv.jpg"
+    },
+    {
+      "id": "projectivy",
+      "name": "Projectivy Launcher",
+      "about": {
+        "pt": "O mais popular: fileiras, papéis de parede e ícones que você muda como quiser.",
+        "en": "The most popular: rows, wallpapers and icons you can change.",
+        "es": "El más popular: filas, fondos e íconos que puedes cambiar."
+      },
+      "source": "https://github.com/spocky/miproja1",
+      "pkg": "com.spocky.projengmenu",
+      "color": "#F59E0B",
+      "preview": "https://play-lh.googleusercontent.com/y1mcHDxW3xwDwIjIPY6Et7W6LRcqdNhyOlqfLC9Vn2Qz9DpAkYC8jH-thQqeyZoReU2fja1-aAaenBobmHseqQ=w1280-h720"
+    },
+    {
+      "id": "flauncher",
+      "name": "FLauncher",
+      "about": {
+        "pt": "Bem leve: seus apps em fileiras e nada mais.",
+        "en": "Very light: your apps in rows and nothing else.",
+        "es": "Muy liviano: tus apps en filas y nada más."
+      },
+      "source": "https://github.com/osrosal/flauncher",
+      "apk": "universal",
+      "pkg": "me.efesser.flauncher",
+      "color": "#6366F1",
+      "preview": "https://raw.githubusercontent.com/osrosal/flauncher/master/screenshots/Screenshot_1624378896.png"
+    },
+    {
+      "id": "at4k",
+      "name": "AT4K Launcher",
+      "about": {
+        "pt": "Leve e rápido, com widgets e pastas.",
+        "en": "Light and fast, with widgets and folders.",
+        "es": "Liviano y rápido, con widgets y carpetas."
+      },
+      "source": "https://github.com/avadhesh18/at4k",
+      "pkg": "com.overdevs.at4k",
+      "color": "#EF4444",
+      "preview": "https://play-lh.googleusercontent.com/sOaEg1pucAnQfZuqcTqGYHgki89ehvoJ-7XMB0PbMxQ0Ezxf6zS5Visy4q_3mw2Jh3LZk19CtgNQTK0hfO_6Hw=w1280-h720",
+      "apk": "!helper"
+    },
+    {
+      "id": "monet",
+      "name": "Monet Launcher",
+      "about": {
+        "pt": "Pega as cores do seu papel de parede. Widgets e perfis.",
+        "en": "Takes its colors from your wallpaper. Widgets and profiles.",
+        "es": "Toma los colores de tu fondo de pantalla. Widgets y perfiles."
+      },
+      "source": "https://github.com/Klevico/Monet-Launcher",
+      "apk": "monet",
+      "pkg": "com.klevico.monet",
+      "color": "#EC4899",
+      "preview": "https://raw.githubusercontent.com/Klevico/Monet-Launcher/main/screenshots/feature-graphic.png"
+    },
+    {
+      "id": "flow-launcher",
+      "name": "Flow Launcher",
+      "about": {
+        "pt": "Visual de Apple TV com efeito Liquid Glass, Top Shelf e central de controle.",
+        "en": "Apple TV look with Liquid Glass, a Top Shelf and a control center.",
+        "es": "Aspecto de Apple TV con Liquid Glass, Top Shelf y centro de control."
+      },
+      "source": "https://github.com/sghmire/flow-launcher-tv",
+      "apk": "Flow-v",
+      "color": "#0A84FF",
+      "preview": "https://raw.githubusercontent.com/sghmire/flow-launcher-tv/main/docs/images/home.png"
+    },
+    {
+      "id": "aerial",
+      "name": "Aerial",
+      "about": {
+        "pt": "Tela limpa estilo Apple TV, sem anúncios, com papéis de parede e protetor de tela aéreo.",
+        "en": "A clean Apple TV-style screen with no ads, wallpapers and aerial screensavers.",
+        "es": "Pantalla limpia estilo Apple TV, sin anuncios, con fondos y salvapantallas aéreos."
+      },
+      "source": "https://github.com/pengchujin/aerial-tv",
+      "apk": "aerial-standard",
+      "pkg": "app.orchard.tv",
+      "color": "#1F6FEB",
+      "preview": "aerial.jpg"
+    },
+    {
+      "id": "arc",
+      "name": "Arc Launcher",
+      "about": {
+        "pt": "Moderno e leve, com papéis de parede, \"continuar assistindo\" e protetor de tela.",
+        "en": "Modern and light, with wallpapers, Watch Next and a screensaver.",
+        "es": "Moderno y liviano, con fondos, \"seguir viendo\" y salvapantallas."
+      },
+      "source": "https://github.com/meddouribadis/arclauncher",
+      "pkg": "com.omeda.arc",
+      "color": "#22C55E",
+      "preview": "https://raw.githubusercontent.com/meddouribadis/arclauncher/main/docs/images/screen.png"
+    },
+    {
+      "id": "glassos",
+      "name": "GlassOS",
+      "about": {
+        "pt": "Visual de vidro com destaques grandes e central de controle (versão de teste).",
+        "en": "A glass look with big highlights and a control center (beta).",
+        "es": "Aspecto de vidrio con destacados grandes y centro de control (versión de prueba)."
+      },
+      "source": "https://github.com/AbhishekKaisar/glassos-tv",
+      "pkg": "io.github.abhishekkaisar.glassos",
+      "color": "#14B8A6",
+      "preview": "https://raw.githubusercontent.com/AbhishekKaisar/glassos-tv/main/docs/screenshots/home.png"
+    },
+    {
+      "id": "veil",
+      "name": "Veil",
+      "about": {
+        "pt": "Sem anúncios e sem rastreamento: continuar assistindo, cores da capa e letras de música.",
+        "en": "No ads, no tracking: Continue Watching, artwork colours and song lyrics.",
+        "es": "Sin anuncios ni rastreo: seguir viendo, colores de la portada y letras de canciones."
+      },
+      "source": "https://github.com/trbrnt/Veil",
+      "apk": "!installer",
+      "pkg": "dev.veil.launcher",
+      "color": "#F43F5E",
+      "preview": "https://raw.githubusercontent.com/trbrnt/Veil/main/screenshots/01-home.png"
+    },
+    {
+      "id": "fasthometv",
+      "name": "FastHomeTV",
+      "about": {
+        "pt": "Rápido, com capas de filmes, player de música e dock de apps. Funciona em TV Box e decodificadores.",
+        "en": "Fast, with movie artwork, a music player and an app dock. Works on TV boxes and set-top boxes.",
+        "es": "Rápido, con portadas, reproductor de música y dock de apps. Funciona en TV Box y decodificadores."
+      },
+      "source": "https://raw.githubusercontent.com/Flacoinri/FastHomeTV/main/FastHomeTv.apk",
+      "pkg": "com.fasthometv.launcher",
+      "color": "#7C3AED",
+      "preview": "https://raw.githubusercontent.com/Flacoinri/FastHomeTV/main/Capturas%20App/ACTUALIZACION%20V0.2/INICIO.jpeg"
+    },
+    {
+      "id": "azagra-tv-launcher",
+      "name": "TV Launcher (Azagra)",
+      "about": {
+        "pt": "Mostra as novidades dos seus apps de streaming direto na tela inicial (versão de teste).",
+        "en": "Shows what is new in your streaming apps right on the home screen (beta).",
+        "es": "Muestra las novedades de tus apps de streaming en la pantalla de inicio (versión de prueba)."
+      },
+      "source": "https://github.com/azagramac/androidtv-launcher",
+      "pkg": "dev.azagra.tvlauncher",
+      "color": "#0EA5E9",
+      "preview": "https://raw.githubusercontent.com/azagramac/androidtv-launcher/master/docs/assets/home-disney.png"
+    },
+    {
+      "id": "gentv",
+      "name": "GenTV",
+      "about": {
+        "pt": "Tela inicial grátis, sem anúncios e open source para Android TV e Google TV, com fundos de paisagem e uma fileira limpa de apps.",
+        "en": "Free, ad-free, open source home screen for Android TV and Google TV, with landscape wallpapers and a clean row of apps.",
+        "es": "Pantalla de inicio gratis, sin anuncios y de código abierto para Android TV y Google TV, con fondos de paisajes y una fila limpia de apps."
+      },
+      "source": "https://github.com/Elaine-Lynn/GenTV",
+      "apk": "gentv-tv",
+      "pkg": "com.gentv.tv",
+      "color": "#38BDF8",
+      "preview": "https://raw.githubusercontent.com/Elaine-Lynn/GenTV/main/docs/media/readme/screenshots/tv/01-alpine-lake.png"
+    }
+  ]
+}
