@@ -463,4 +463,6 @@
     <string name="fire_layout_open">Abrir na TV</string>
     <string name="fire_layout_install">Instalar</string>
     <string name="fire_restore_done">Pronto: a tela inicial da Amazon está em uso.</string>
+    <string name="home_override_tip">Outro jeito que funciona nessas TVs: na aba Layouts instale o Projectivy Launcher, abra ele na TV e ligue Configurações → Geral → \"Substituir o launcher atual\" (Override current launcher; ele pede a permissão de acessibilidade). Aí o botão Home abre o Projectivy sem desativar nada.</string>
+    <string name="home_done_kept">Pronto! O Home agora abre o %1$s. Nesta TV a tela original continua instalada por trás (desativar ela tiraria o Wi-Fi da TV).</string>
 </resources>

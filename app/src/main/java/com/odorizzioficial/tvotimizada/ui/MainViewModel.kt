@@ -942,17 +942,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.map { it.packageName }
         val disabledNow = mutableListOf<String>()
 
-        // 2) A tela "Configurar Google TV" disputa o Home? Desativa antes, se for seguro.
-        val claimants = Launchers.parseComponents(sh(c, Launchers.QUERY_HOME)).map { it.substringBefore('/') }
-        if (stocks.isNotEmpty() && Launchers.SETUP_WRAITH in claimants) {
-            val reason = wraithUnsafeReason(c)
-            if (reason != null) return Task.Failed(str(R.string.wraith_unsafe, reason))
-            disable(c, Launchers.SETUP_WRAITH, ours)
-            disabledNow += Launchers.SETUP_WRAITH
-            delay(2_000)
+        /** Onde o Home cai de verdade: true = no launcher novo. */
+        suspend fun homeIsOurs(): Boolean {
+            val homeNow = Launchers.parseComponents(sh(c, Launchers.RESOLVE_HOME)).lastOrNull()
+            if (homeNow?.substringBefore('/') != pkg) {
+                log("Home → ${homeNow ?: "?"}")
+                return false
+            }
+            val pressOpens = homeKeyOpens(c)
+            log("Home → ${pressOpens ?: homeNow}")
+            return pressOpens == null || pressOpens == pkg
         }
 
-        // 3) Home -> launcher novo, desativa a tela de fabrica, Home de novo.
+        // 2) Como sempre: a tela "Configurar Google TV" tambem disputa o Home? Desativa antes, se for seguro.
+        val claimants = Launchers.parseComponents(sh(c, Launchers.QUERY_HOME)).map { it.substringBefore('/') }
+        var wraithReason: String? = null
+        if (stocks.isNotEmpty() && Launchers.SETUP_WRAITH in claimants) {
+            wraithReason = wraithUnsafeReason(c)
+            if (wraithReason == null) {
+                disable(c, Launchers.SETUP_WRAITH, ours)
+                disabledNow += Launchers.SETUP_WRAITH
+                delay(2_000)
+            }
+        }
+
+        // 3) Define o Home, desativa a tela de fabrica e define o Home de novo.
         setHome(c, pkg, comp, sdk)
         for (stock in stocks) {
             disable(c, stock, ours)
@@ -963,25 +977,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             delay(5_000) // o Android leva uns segundos para salvar
             setHome(c, pkg, comp, sdk)
         }
+        delay(1_500)
+        if (homeIsOurs()) return Task.Done(str(R.string.home_done, target.label))
 
-        // 4) Confere onde o Home cai de verdade.
-        val homeNow = Launchers.parseComponents(sh(c, Launchers.RESOLVE_HOME)).lastOrNull()
-        val resolvesToUs = homeNow?.substringBefore('/') == pkg
-        val pressOpens = if (resolvesToUs) homeKeyOpens(c) else null
-        log("Home → ${pressOpens ?: homeNow ?: "?"}")
-        if (resolvesToUs && (pressOpens == null || pressOpens == pkg)) {
-            return Task.Done(str(R.string.home_done, target.label))
+        // 4) Ultima tentativa (quando a tela "Configurar Google TV" nao pode sair): religa a
+        //    tela de fabrica e so define o Home, sem desativar nada. Em algumas TVs isso basta.
+        if (disabledNow.isNotEmpty()) {
+            for (p in disabledNow) enable(c, p, ours)
+            prefs.setDisabledBy(c.info.host, ours)
+            disabledNow.clear()
+            delay(2_000)
+            setHome(c, pkg, comp, sdk)
+            delay(1_500)
+            if (homeIsOurs()) return Task.Done(str(R.string.home_done_kept, target.label))
         }
 
-        // Nao caiu no launcher novo: desfaz o que este passo mudou.
+        // Nao caiu no launcher novo: desfaz tudo que este passo mudou.
+        val landedComp = Launchers.parseComponents(sh(c, Launchers.RESOLVE_HOME)).lastOrNull()
         for (p in disabledNow) enable(c, p, ours)
         prefs.setDisabledBy(c.info.host, ours)
         homeBefore?.let { before -> setHome(c, before.substringBefore('/'), before, sdk) }
         runCatching { c.shell("input keyevent KEYCODE_HOME") }
-        val landed = (if (resolvesToUs) pressOpens else homeNow)?.substringBefore('/')
+        if (wraithReason != null) return Task.Failed(str(R.string.wraith_unsafe, wraithReason) + "\n\n" + str(R.string.home_override_tip))
+        val landed = landedComp?.substringBefore('/')
         return Task.Failed(
             if (landed == "android") str(R.string.home_chooser, target.label)
-            else str(R.string.home_rolled_back, target.label, landed?.let { Launchers.labelFor(it) } ?: "?")
+            else str(R.string.home_rolled_back, target.label, landed?.let { Launchers.labelFor(it) } ?: "?") + "\n\n" + str(R.string.home_override_tip)
         )
     }
 

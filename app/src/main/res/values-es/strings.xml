@@ -463,4 +463,6 @@
     <string name="fire_layout_open">Abrir en la TV</string>
     <string name="fire_layout_install">Instalar</string>
     <string name="fire_restore_done">Listo: la pantalla de inicio de Amazon está en uso.</string>
+    <string name="home_override_tip">Otra forma que funciona en estas TVs: en la pestaña Layouts instala Projectivy Launcher, ábrelo en la TV y activa Ajustes → General → \"Reemplazar el launcher actual\" (pide el permiso de accesibilidad). Así el botón Home abre Projectivy sin desactivar nada.</string>
+    <string name="home_done_kept">¡Listo! Home ahora abre %1$s. En esta TV la pantalla original sigue instalada por detrás (desactivarla quitaría el Wi-Fi de la TV).</string>
 </resources>

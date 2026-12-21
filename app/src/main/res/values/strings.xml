@@ -464,4 +464,6 @@
     <string name="fire_layout_open">Open on the TV</string>
     <string name="fire_layout_install">Install</string>
     <string name="fire_restore_done">Done: the Amazon home screen is in use.</string>
+    <string name="home_override_tip">Another way that works on these TVs: in the Layouts tab install Projectivy Launcher, open it on the TV and turn on Settings → General → \"Override current launcher\" (it asks for the accessibility permission). Then the Home button opens Projectivy without turning anything off.</string>
+    <string name="home_done_kept">Done! Home now opens %1$s. On this TV the original home screen stays installed in the background (turning it off would take the TV\'s Wi-Fi).</string>
 </resources>
