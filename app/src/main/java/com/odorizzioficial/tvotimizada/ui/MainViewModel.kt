@@ -427,7 +427,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (found?.wirelessOnly != true) {
             log("adb connect $host:$port")
             try {
-                return TvClient.connect(context, host, port)
+                return try {
+                    TvClient.connect(context, host, port)
+                } catch (e: AdbConnectException) {
+                    if (e.cause is java.net.ConnectException) throw e
+                    // A TV achou o celular mas fechou a conexao: muitas TVs fazem isso logo
+                    // depois de aceitar o "Permitir depuracao". Na segunda vez ja entra.
+                    log("⚠ ${e.cause?.javaClass?.simpleName ?: e.javaClass.simpleName}: tentando de novo")
+                    delay(2_500)
+                    log("adb connect $host:$port")
+                    TvClient.connect(context, host, port)
+                }
             } catch (e: AdbConnectException) {
                 // Porta 5555 fechada: se ja pareamos por "sem fio", tenta por la;
                 // se nunca pareamos, ja deixa a tela de pareamento aberta.
@@ -2398,7 +2408,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         is AdbAuthException -> str(R.string.err_auth)
         is AdbConnectException ->
             // Porta fechada (recusou na hora) = depuracao desligada ou TV so com "Depuracao sem fio".
-            if (t.cause is java.net.ConnectException) str(R.string.err_port_closed) else str(R.string.err_connect)
+            when {
+                t.cause is java.net.ConnectException -> str(R.string.err_port_closed)
+                // Chegou na TV, mas ela fechou a conexao (recusou ou nao confirmou o "Permitir depuracao").
+                t.cause is IOException || t.cause is java.net.SocketException -> str(R.string.err_conn_closed)
+                else -> str(R.string.err_connect)
+            }
         is SocketTimeoutException -> str(R.string.err_timeout)
         is IOException -> t.message?.takeIf { it.isNotBlank() } ?: str(R.string.err_comm)
         else -> t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName

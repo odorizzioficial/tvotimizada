@@ -465,4 +465,5 @@
     <string name="fire_restore_done">Pronto: a tela inicial da Amazon está em uso.</string>
     <string name="home_override_tip">Outro jeito que funciona nessas TVs: na aba Layouts instale o Projectivy Launcher, abra ele na TV e ligue Configurações → Geral → \"Substituir o launcher atual\" (Override current launcher; ele pede a permissão de acessibilidade). Aí o botão Home abre o Projectivy sem desativar nada.</string>
     <string name="home_done_kept">Pronto! O Home agora abre o %1$s. Nesta TV a tela original continua instalada por trás (desativar ela tiraria o Wi-Fi da TV).</string>
+    <string name="err_conn_closed">A TV respondeu, mas fechou a conexão. Na TV, aceite o \"Permitir depuração?\" marcando \"Sempre permitir deste computador\" e toque em Conectar de novo. Se a mensagem não aparecer, desligue e ligue de novo a depuração de rede nas opções do desenvolvedor da TV.</string>
 </resources>

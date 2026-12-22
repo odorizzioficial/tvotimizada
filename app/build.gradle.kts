@@ -36,8 +36,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Para lancar uma atualizacao: aumente os dois e crie a tag vX.Y.Z (veja o README).
-        versionCode = 17
-        versionName = "1.3.2"
+        versionCode = 18
+        versionName = "1.3.3"
         vectorDrawables.useSupportLibrary = true
     }
 
